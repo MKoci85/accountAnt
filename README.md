@@ -137,9 +137,9 @@ Como cada comercio puede estar en cualquiera de estos procesadores (o en ninguno
 - **`reportesAdjuntos`** — un reporte exportado desde `/reportes` y preparado para mandarse (o ya mandado) en una conversación del asistente: el JSON en sí, una etiqueta legible del recorte, y si ya se usó. Existe para que el JSON nunca tenga que viajar como argumento del lado del navegador.
 - **`usoIA`** — una fila por consulta a un proveedor, con su modelo, sus tokens y de qué flujo salió. Es lo que permite contar cuota por minuto y por día de verdad, en vez de mirar solo cuándo fue la última consulta.
 - **`cotizaciones`** — caché de cotizaciones del BCU por fecha pedida, para no repegarle al servicio SOAP por cada línea en dólares del mismo estado de cuenta.
-- **`emisorAlias`** — mapea el nombre de un comercio tal como aparece en el estado de cuenta (ej. "SUPERMERCADOS ESTEFAN") a su `emisor` ya cargado, para que la importación lo reconozca sola después del primer mapeo manual.
+- **`emisorAlias`** — mapea el nombre de un comercio tal como aparece en el estado de cuenta (tal como lo imprime el banco, muchas veces abreviado) a su `emisor` ya cargado, para que la importación lo reconozca sola después del primer mapeo manual.
 
-El detalle completo de cada decisión de diseño — por qué el peso no puede vivir en el catálogo, cómo se calcula el sobreprecio, por qué el emisor unifica comercio y CFE — está documentado en [CLAUDE.md](./CLAUDE.md) y en los comentarios de los módulos correspondientes (`src/lib/precios-referencia.ts`, `src/lib/cfe.ts`).
+El detalle completo de cada decisión de diseño — por qué el peso no puede vivir en el catálogo, cómo se calcula el sobreprecio, por qué el emisor unifica comercio y CFE — está documentado en [docs/](./docs/) (empezando por [formulario-gasto.md](./docs/formulario-gasto.md) y [modelo-de-datos.md](./docs/modelo-de-datos.md)) y en los comentarios de los módulos correspondientes (`src/lib/precios-referencia.ts`, `src/lib/cfe/`).
 
 ## Cómo correrlo
 
@@ -355,4 +355,4 @@ Vale la pena remarcar que **el proveedor de IA es un tercero**, y lo que se le m
 
 Es un proyecto personal, hecho para uso propio y sin pretensión de convertirse en un producto comercial. Corre enteramente en local, en un solo proceso (más uno mínimo y opcional para el webhook de WhatsApp), sin autenticación, porque no está pensado para múltiples usuarios ni para desplegarse como servicio. Dicho esto, la base — modelo de datos, integración con la facturación electrónica uruguaya, flujo de escaneo de comprobantes, importación de estados de cuenta — está armada con cuidado, y bien podría servir como punto de partida para quien quiera construir algo más ambicioso sobre la misma idea.
 
-Para el detalle de arquitectura y del modelo de datos, ver [CLAUDE.md](./CLAUDE.md).
+Para el detalle de arquitectura y del modelo de datos, ver [docs/arquitectura.md](./docs/arquitectura.md) y [docs/modelo-de-datos.md](./docs/modelo-de-datos.md); [CLAUDE.md](./CLAUDE.md) tiene el resumen y el índice.

@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { listarGastos, listarGastosCombinablesDescartados } from "@/app/actions/gastos";
+import { listarGastos } from "@/app/actions/gastos";
 import { listarCategorias } from "@/app/actions/categorias";
 import { listarEmisores } from "@/app/actions/emisores";
 import { GastosView } from "@/components/gastos-view";
 import { PageContainer } from "@/components/page-container";
+import { consultaDesdeURL } from "@/lib/filtros-gastos";
 
 export const dynamic = "force-dynamic";
 
-export default async function GastosPage() {
-  const [gastos, categorias, emisores, combinablesDescartados] = await Promise.all([
-    listarGastos(),
+export default async function GastosPage({ searchParams }: PageProps<"/gastos">) {
+  const params = new URLSearchParams();
+  for (const [clave, valor] of Object.entries(await searchParams)) {
+    const primero = Array.isArray(valor) ? valor[0] : valor;
+    if (primero !== undefined) params.set(clave, primero);
+  }
+  const [listado, categorias, emisores] = await Promise.all([
+    listarGastos(consultaDesdeURL(params)),
     listarCategorias(),
     listarEmisores(),
-    listarGastosCombinablesDescartados(),
   ]);
 
   return (
@@ -22,7 +27,7 @@ export default async function GastosPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Gastos</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {gastos.length} {gastos.length === 1 ? "registrado" : "registrados"} en total
+            {listado.registrados} {listado.registrados === 1 ? "registrado" : "registrados"} en total
           </p>
         </div>
         <Button
@@ -34,10 +39,9 @@ export default async function GastosPage() {
       </div>
 
       <GastosView
-        gastos={gastos}
+        listado={listado}
         categorias={categorias}
         emisores={emisores.filter((e) => !e.esGenerico)}
-        combinablesDescartados={combinablesDescartados}
       />
     </PageContainer>
   );

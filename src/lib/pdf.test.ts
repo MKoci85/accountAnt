@@ -45,7 +45,7 @@ describe("redactarDatosPersonales", () => {
   });
 
   it("no toca los importes ni las fechas del estado de cuenta", () => {
-    const linea = "03/09/26 SUPERMERCADOS ESTEFAN 1,234.56";
+    const linea = "03/09/26 SUPERMERCADO EJEMPLO 1,234.56";
     expect(redactarDatosPersonales(linea)).toBe(linea);
   });
 });

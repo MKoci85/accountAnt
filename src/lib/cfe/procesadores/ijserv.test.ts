@@ -5,25 +5,25 @@ import {
 
 const PDF_IJSERV = [
   "2026-09-21",
-  "Xiviller HNOS LTDA",
-  "Xiviller HNOS LTDA",
-  "PUIG 661",
-  "RUT: 060003240014",
+  "ESTACION EJEMPLO LTDA",
+  "ESTACION EJEMPLO LTDA",
+  "CALLE FALSA 123",
+  "RUT: 210000000019",
   "e-Ticket",
-  "A-4089198",
+  "A-1234567",
   "CONTADO",
   "CONSUMO FINAL",
   "Producto Cantidad Precio Monto IVA",
-  "001001 SUPER 38.350 88.67 3400.49",
+  "001001 SUPER 37.500 90.00 3375.00",
   "Tipo moneda: UYU",
-  "Total monto no gravado: 3401.00",
+  "Total monto no gravado: 3375.00",
   "Tasa mínima IVA: 10.000",
   "Tasa básica IVA: 22.000",
-  "TOTAL: 3401.00",
+  "TOTAL: 3375.00",
   "Res. Nro.",
   "Puede verificar comprobante en: http://www.ijserv.com/eFactura",
-  "Nro. CAE: 90260465092",
-  "Código de seguridad: qj5G/R",
+  "Nro. CAE: 90000000000",
+  "Código de seguridad: AbC/12",
 ].join("\n");
 
 describe("parsearComprobantePdfIjserv", () => {
@@ -31,9 +31,9 @@ describe("parsearComprobantePdfIjserv", () => {
     const detalle = parsearComprobantePdfIjserv(PDF_IJSERV);
 
     expect(detalle).toMatchObject({
-      emisorNombre: "Xiviller HNOS LTDA",
-      direccion: "PUIG 661",
-      total: 3401,
+      emisorNombre: "ESTACION EJEMPLO LTDA",
+      direccion: "CALLE FALSA 123",
+      total: 3375,
       moneda: "UYU",
     });
     expect(detalle.items).toEqual([
@@ -41,7 +41,7 @@ describe("parsearComprobantePdfIjserv", () => {
         nombre: "SUPER",
         tamano: null,
         unidades: null,
-        precio: 3400.49,
+        precio: 3375,
         pesoTicket: null,
         precioPorKiloTicket: null,
       },
@@ -50,7 +50,7 @@ describe("parsearComprobantePdfIjserv", () => {
 
   it("toma la cantidad como unidades sólo cuando es entera", () => {
     const porUnidad = PDF_IJSERV.replace(
-      "001001 SUPER 38.350 88.67 3400.49",
+      "001001 SUPER 37.500 90.00 3375.00",
       "002010 COCA COLA 1.5 LT 2.000 110.00 220.00"
     );
 
@@ -64,7 +64,7 @@ describe("parsearComprobantePdfIjserv", () => {
 
   it("lee el monto aunque la fila traiga la columna de IVA", () => {
     const conIva = PDF_IJSERV.replace(
-      "001001 SUPER 38.350 88.67 3400.49",
+      "001001 SUPER 37.500 90.00 3375.00",
       "002010 GALLETITAS 1.000 180.41 180.41 22.000"
     );
 
@@ -76,7 +76,7 @@ describe("parsearComprobantePdfIjserv", () => {
 
   it("no toma el bloque de totales como ítems", () => {
     const sinItems = PDF_IJSERV.replace(
-      "001001 SUPER 38.350 88.67 3400.49\n",
+      "001001 SUPER 37.500 90.00 3375.00\n",
       ""
     );
 

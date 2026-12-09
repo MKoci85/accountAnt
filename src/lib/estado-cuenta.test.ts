@@ -108,11 +108,11 @@ describe("parsearMonto", () => {
 describe("parsearEstadoCuenta", () => {
   it("arma el movimiento a partir de la fecha, la descripción y el importe", () => {
     const [movimiento] = parsearEstadoCuenta([
-      fila([["03/09/26", 50], ["SUPERMERCADOS ESTEFAN", 100], ["1,234.56", 400]]),
+      fila([["03/09/26", 50], ["SUPERMERCADO EJEMPLO", 100], ["1,234.56", 400]]),
     ]);
     expect(movimiento).toEqual({
       fecha: "2026-09-03",
-      descripcion: "SUPERMERCADOS ESTEFAN",
+      descripcion: "SUPERMERCADO EJEMPLO",
       monto: 1234.56,
       moneda: "UYU",
     });

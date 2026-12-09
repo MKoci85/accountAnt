@@ -5,24 +5,24 @@ import {
 } from "@/lib/cfe/procesadores/odoo";
 
 const PDF_ODOO = [
-  "MSC CAJA 3",
-  "LUIS ALBERTO DE HERRERA 1290 LOCAL",
-  "MONTEVIDEO SHOPPING",
+  "CAJA 3",
+  "CALLE FALSA 123 LOCAL",
+  "CENTRO COMERCIAL",
   "MONTEVIDEO",
-  "RACKS SAS RUT 214133790013",
-  "www.laisla.com.uy",
-  "TIPO: E-TICKET 101 NRO: 3553155",
+  "TIENDA EJEMPLO SAS RUT 210000000019",
+  "www.ejemplo.com.uy",
+  "TIPO: E-TICKET 101 NRO: 1234567",
   "SERIE: A PAGO: CONTADO",
   "CLIENTE: JUAN PEREZ / 1.234.567-8",
   "FECHA: 14/10/2026 HORA: 12:45:04 PM",
   "MONEDA: UYU",
   "CANT ARTÍCULO PRECIO DTO TOTAL",
-  "1.0 1AKMOT-1163-44 1190.0 1190.0",
-  "Ojotas Rip Curl Icons Of Surf Bloom Open Toe",
-  "NETO 975.41 $ SUBTOTAL 1190.0 $",
-  "IVA 214.59 $ DESCUENTO 0.0 $",
-  "TOTAL 1190.0 $",
-  "Master Debito 1190.0 $",
+  "1.0 SKU-0001-01 1220.0 1220.0",
+  "Ojotas de playa con tira",
+  "NETO 1000.00 $ SUBTOTAL 1220.0 $",
+  "IVA 220.00 $ DESCUENTO 0.0 $",
+  "TOTAL 1220.0 $",
+  "Debito 1220.0 $",
 ].join("\n");
 
 describe("parsearComprobantePdfOdoo", () => {
@@ -30,18 +30,17 @@ describe("parsearComprobantePdfOdoo", () => {
     const detalle = parsearComprobantePdfOdoo(PDF_ODOO);
 
     expect(detalle).toMatchObject({
-      emisorNombre: "RACKS SAS",
-      direccion:
-        "LUIS ALBERTO DE HERRERA 1290 LOCAL, MONTEVIDEO SHOPPING, MONTEVIDEO",
-      total: 1190,
+      emisorNombre: "TIENDA EJEMPLO SAS",
+      direccion: "CALLE FALSA 123 LOCAL, CENTRO COMERCIAL, MONTEVIDEO",
+      total: 1220,
       moneda: "UYU",
     });
     expect(detalle.items).toEqual([
       {
-        nombre: "Ojotas Rip Curl Icons Of Surf Bloom Open Toe",
+        nombre: "Ojotas de playa con tira",
         tamano: null,
         unidades: 1,
-        precio: 1190,
+        precio: 1220,
         pesoTicket: null,
         precioPorKiloTicket: null,
       },
@@ -50,7 +49,7 @@ describe("parsearComprobantePdfOdoo", () => {
 
   it("toma el total de la línea aunque traiga descuento, y junta la descripción partida", () => {
     const conDescuento = PDF_ODOO.replace(
-      "1.0 1AKMOT-1163-44 1190.0 1190.0\nOjotas Rip Curl Icons Of Surf Bloom Open Toe",
+      "1.0 SKU-0001-01 1220.0 1220.0\nOjotas de playa con tira",
       [
         "2.0 REM-001 800.0 160.0 1440.0",
         "Remera manga corta",
@@ -68,18 +67,18 @@ describe("parsearComprobantePdfOdoo", () => {
 
   it("usa el código cuando la línea no trae descripción", () => {
     const sinDescripcion = PDF_ODOO.replace(
-      "Ojotas Rip Curl Icons Of Surf Bloom Open Toe\n",
+      "Ojotas de playa con tira\n",
       ""
     );
 
     expect(parsearComprobantePdfOdoo(sinDescripcion).items[0].nombre).toBe(
-      "1AKMOT-1163-44"
+      "SKU-0001-01"
     );
   });
 
   it("no toma el bloque de totales como ítems", () => {
     const sinItems = PDF_ODOO.replace(
-      "1.0 1AKMOT-1163-44 1190.0 1190.0\nOjotas Rip Curl Icons Of Surf Bloom Open Toe\n",
+      "1.0 SKU-0001-01 1220.0 1220.0\nOjotas de playa con tira\n",
       ""
     );
 
@@ -94,7 +93,7 @@ describe("sinTextoDuplicado", () => {
   });
 
   it("no toca un texto que no son dos copias idénticas", () => {
-    expect(sinTextoDuplicado("1190.0")).toBe("1190.0");
+    expect(sinTextoDuplicado("1220.0")).toBe("1220.0");
     expect(sinTextoDuplicado("TOTAL")).toBe("TOTAL");
   });
 });

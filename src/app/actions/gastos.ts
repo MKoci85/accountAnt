@@ -11,19 +11,15 @@ import {
   gastosCombinablesDescartados,
   movimientosEstadoCuenta,
 } from "@/db/schema";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { redirect, notFound } from "next/navigation";
-import { aISO, mesEnCurso } from "@/lib/formato";
 import {
-  agruparGastosCombinables,
-  clavePar,
   paresDe,
   paresHeredados,
 } from "@/lib/duplicados";
 import {
   cuotasDeGasto,
   gastosDeCuotas,
-  noEsCompraEnCuotas,
   totalCuotasPorPagar,
 } from "@/lib/compras-cuotas-server";
 import {
@@ -32,12 +28,12 @@ import {
   resumenDeBandeja,
 } from "@/lib/entrantes-server";
 import type { GastoDetalle } from "@/db/tipos";
+import type { ConsultaGastos } from "@/lib/filtros-gastos";
 import { revalidarBandeja, revalidarGastos } from "@/lib/revalidacion";
 import {
   conSobreprecioDetectado,
   filasGastoItems,
   guardarGasto,
-  listarGastosConDetalle,
 } from "@/lib/gastos-server";
 import * as dominio from "@/lib/gastos-server";
 import type { NuevoGastoItem, NuevoGastoDatos } from "@/lib/gastos-server";
@@ -212,20 +208,6 @@ export const combinarGastos = accion(async (idsGastos: number[]) => {
 });
 
 /**
- * @returns las claves (`clavePar`) de los pares de gastos que el usuario ya
- * marcó como compras distintas.
- */
-export async function listarGastosCombinablesDescartados() {
-  const filas = await db
-    .select({
-      menor: gastosCombinablesDescartados.gastoMenorId,
-      mayor: gastosCombinablesDescartados.gastoMayorId,
-    })
-    .from(gastosCombinablesDescartados);
-  return filas.map((f) => clavePar(f.menor, f.mayor));
-}
-
-/**
  * Registra que los gastos elegidos son compras distintas aunque compartan
  * comercio y fecha (dos idas al súper el mismo día), para que dejen de
  * ofrecerse como combinables entre sí.
@@ -316,43 +298,21 @@ export async function obtenerGasto(id: number): Promise<GastoDetalle> {
   };
 }
 
-export async function listarGastos() {
-  return listarGastosConDetalle();
+/**
+ * Una página de /gastos con lo que la rodea: cuántos hay en total, cuántos se
+ * guardaron solos y los grupos combinables, que miran toda la historia.
+ */
+export async function listarGastos(consulta: ConsultaGastos) {
+  return {
+    ...dominio.paginaDeGastos(consulta, new Date()),
+    registrados: dominio.contarGastos(),
+    sinRevisar: dominio.contarGastosSinRevisar(),
+    gruposCombinables: dominio.gruposGastosCombinables(),
+  };
 }
 
 export async function obtenerResumenDashboard() {
-  const hoy = new Date();
-  const { desde: inicioMes } = mesEnCurso(hoy);
-  const mesSiguiente = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1);
-  const inicioMesSiguiente = aISO(mesSiguiente);
-
-  const [todos, descartados] = await Promise.all([
-    listarGastosConDetalle(),
-    listarGastosCombinablesDescartados(),
-  ]);
-  const gastosDelMes = todos.filter(
-    (g) => g.fecha >= inicioMes && g.fecha < inicioMesSiguiente
-  );
-
-  const totalMes = gastosDelMes
-    .filter((g) => !g.enCuotas)
-    .reduce((acc, g) => acc + g.montoTotal, 0);
-
-  const totalHormiga = await db
-    .select({
-      total: sql<number>`coalesce(sum(${gastoItems.precio} * ${gastoItems.cantidad}), 0)`,
-    })
-    .from(gastoItems)
-    .innerJoin(gastos, eq(gastos.id, gastoItems.gastoId))
-    .where(
-      and(
-        eq(gastoItems.esHormiga, true),
-        gte(gastos.fecha, inicioMes),
-        lt(gastos.fecha, inicioMesSiguiente),
-        noEsCompraEnCuotas
-      )
-    )
-    .then((r) => r[0]?.total ?? 0);
+  const mes = dominio.resumenDelMes(new Date());
 
   const emisoresPendientes = await db
     .select({ id: emisores.id })
@@ -360,20 +320,19 @@ export async function obtenerResumenDashboard() {
     .where(and(isNotNull(emisores.ruc), isNull(emisores.proveedorCfeId)));
 
   return {
-    totalMes,
-    cantidadGastosMes: gastosDelMes.length,
-    totalHormiga,
-    porcentajeHormiga: totalMes > 0 ? Math.round((totalHormiga / totalMes) * 100) : 0,
+    totalMes: mes.total,
+    cantidadGastosMes: mes.cantidad,
+    totalHormiga: mes.hormiga,
+    porcentajeHormiga: mes.total > 0 ? Math.round((mes.hormiga / mes.total) * 100) : 0,
     emisoresPendientes: emisoresPendientes.length,
-    gastosSinRevisar: todos.filter((g) => g.sinRevisar).length,
-    gruposGastosCombinables: agruparGastosCombinables(
-      todos.map((g) => ({ ...g, enCuotas: !!g.enCuotas || !!g.cuotaDe })),
-      new Set(descartados)
-    ).length,
+    gastosSinRevisar: dominio.contarGastosSinRevisar(),
+    gruposGastosCombinables: dominio.gruposGastosCombinables().length,
     cuotasPorPagar: totalCuotasPorPagar(),
-    gastosRecientes: gastosDelMes.slice(0, 5),
+    gastosRecientes: mes.recientes,
   };
 }
+
+
 
 /**
  * De los ítems dados, cuáles heredan la marca de gasto hormiga en ese comercio

@@ -4,24 +4,24 @@ import {
 } from "@/lib/cfe/procesadores/facturalista";
 
 const PDF_FACTURALISTA = [
-  "DRESUR SA",
-  "SUAREZ, JOAQUIN",
-  "DURAZNO, Uruguay",
+  "COMERCIO EJEMPLO SA",
+  "CALLE FALSA, 123",
+  "CIUDAD, Uruguay",
   "RUT EMISOR TIPO DOCUMENTO",
-  "216171830015 e-Ticket",
+  "210000000019 e-Ticket",
   "SERIE NUMERO FORMA DE PAGO VENCIMIENTO",
-  "B 5815221 Contado 16/09/2026",
+  "B 1234567 Contado 16/09/2026",
   "RECEPTOR DOCUMENTO",
   "CONSUMO FINAL",
   "NOMBRE DOMICILIO",
   "FECHA DE DOCUMENTO MONEDA",
   "16/09/2026 Peso Uruguayo",
   "CANT NOMBRE DESCRIPCIÓN PU DESC IMPORTE",
-  "1,00 HAAS PASAS CON CHOCOLATE 70 GS HAAS PASAS CON CHOCOLATE 70 GS 110,00 0,00 110,00",
+  "1,00 GALLETITAS DULCES 70 GS GALLETITAS DULCES 70 GS 110,00 0,00 110,00",
   "Exp.Servicios 0,00",
   "Subtotal gravado (22%) 90,16 Total iva (22%) 19,84",
   "Subtotal no gravado 0,00 Total a pagar 110,00",
-  "Codigo de Seguridad: aEzv5E",
+  "Codigo de Seguridad: AbC123",
 ].join("\n");
 
 describe("parsearComprobantePdfFacturalista", () => {
@@ -29,14 +29,14 @@ describe("parsearComprobantePdfFacturalista", () => {
     const detalle = parsearComprobantePdfFacturalista(PDF_FACTURALISTA);
 
     expect(detalle).toMatchObject({
-      emisorNombre: "DRESUR SA",
-      direccion: "SUAREZ, JOAQUIN, DURAZNO, Uruguay",
+      emisorNombre: "COMERCIO EJEMPLO SA",
+      direccion: "CALLE FALSA, 123, CIUDAD, Uruguay",
       total: 110,
       moneda: "UYU",
     });
     expect(detalle.items).toEqual([
       {
-        nombre: "HAAS PASAS CON CHOCOLATE 70 GS",
+        nombre: "GALLETITAS DULCES 70 GS",
         tamano: null,
         unidades: null,
         precio: 110,
@@ -48,7 +48,7 @@ describe("parsearComprobantePdfFacturalista", () => {
 
   it("colapsa la descripción repetida pero respeta una distinta", () => {
     const conDescripcionPropia = PDF_FACTURALISTA.replace(
-      "HAAS PASAS CON CHOCOLATE 70 GS HAAS PASAS CON CHOCOLATE 70 GS",
+      "GALLETITAS DULCES 70 GS GALLETITAS DULCES 70 GS",
       "COCA COLA RETORNABLE FRIA 1,5 LT"
     );
 
@@ -59,7 +59,7 @@ describe("parsearComprobantePdfFacturalista", () => {
 
   it("no toma el bloque de totales como ítems", () => {
     const sinItems = PDF_FACTURALISTA.replace(
-      "1,00 HAAS PASAS CON CHOCOLATE 70 GS HAAS PASAS CON CHOCOLATE 70 GS 110,00 0,00 110,00\n",
+      "1,00 GALLETITAS DULCES 70 GS GALLETITAS DULCES 70 GS 110,00 0,00 110,00\n",
       ""
     );
 

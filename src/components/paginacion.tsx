@@ -39,6 +39,15 @@ export function usePaginacion<T>(lista: T[], porPagina: number) {
   };
 }
 
+/** Lo que el pie necesita: lo da `usePaginacion` o una página que pagina en el servidor. */
+export type EstadoPaginacion = {
+  total: number;
+  paginaActual: number;
+  totalPaginas: number;
+  paginaDatos: readonly unknown[];
+  setPagina: (pagina: number) => void;
+};
+
 export function PiePaginacion({
   paginacion,
   porPagina,
@@ -46,7 +55,7 @@ export function PiePaginacion({
   opciones = [5, 10, 20, 50],
   className = "border-t px-5 py-3 text-[12.5px]",
 }: {
-  paginacion: ReturnType<typeof usePaginacion>;
+  paginacion: EstadoPaginacion;
   porPagina: number;
   onCambiarPorPagina: (porPagina: number) => void;
   /** Cuántos por página se pueden elegir. */

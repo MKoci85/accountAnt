@@ -12,128 +12,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatearFechaCorta } from "@/lib/formato";
-import type { GastoResumen } from "@/lib/gastos-server";
+import type {
+  CampoFechaKey,
+  FiltrosGastos,
+  RangoFechaKey,
+} from "@/lib/filtros-gastos";
 
-/**
- * `personalizado` existe para recibir los links de /reportes con fechas
- * exactas: los otros rangos son ventanas relativas a hoy, y caer en el más
- * parecido mentiría sobre qué período se está viendo.
- */
-const rangosFecha = [
-  { key: "todas", label: "Todas las fechas", dias: null },
-  { key: "7d", label: "Últimos 7 días", dias: 7 },
-  { key: "30d", label: "Últimos 30 días", dias: 30 },
-  { key: "mes", label: "Este mes", dias: null },
-  { key: "personalizado", label: "Período personalizado", dias: null },
-] as const;
+const rangosFecha: { key: RangoFechaKey; label: string }[] = [
+  { key: "todas", label: "Todas las fechas" },
+  { key: "7d", label: "Últimos 7 días" },
+  { key: "30d", label: "Últimos 30 días" },
+  { key: "mes", label: "Este mes" },
+  { key: "personalizado", label: "Período personalizado" },
+];
 
-type RangoFechaKey = (typeof rangosFecha)[number]["key"];
-
-const camposFecha = [
+const camposFecha: { key: CampoFechaKey; label: string }[] = [
   { key: "gasto", label: "Fecha del gasto" },
   { key: "carga", label: "Fecha de carga" },
-] as const;
-
-export type CampoFechaKey = (typeof camposFecha)[number]["key"];
-
-export type FiltrosGastos = {
-  busqueda: string;
-  /** Id como texto, o `"todas"`. */
-  categoriaId: string;
-  /** Id como texto, o `"todos"`. */
-  emisorId: string;
-  rangoFecha: RangoFechaKey;
-  campoFecha: CampoFechaKey;
-  periodo: { desde: string; hasta: string };
-  /**
-   * Un ítem exacto del catálogo, sólo para los links de /reportes: buscar su
-   * nombre como texto trae también los otros ítems que lo contienen. No tiene
-   * menú (serían cientos de opciones); se ve como etiqueta y se quita.
-   */
-  item: { id: number; nombre: string } | null;
-};
-
-/** Los filtros con que abre /gastos, leídos una vez de la URL. */
-export function filtrosDesdeURL(params: URLSearchParams): FiltrosGastos {
-  const desde = params.get("desde") ?? "";
-  const hasta = params.get("hasta") ?? "";
-  const itemId = Number(params.get("item"));
-  return {
-    item:
-      Number.isInteger(itemId) && itemId > 0
-        ? { id: itemId, nombre: params.get("itemNombre") ?? `Ítem ${itemId}` }
-        : null,
-    busqueda: params.get("q") ?? "",
-    categoriaId: params.get("categoria") ?? "todas",
-    emisorId: params.get("emisor") ?? "todos",
-    rangoFecha: desde || hasta ? "personalizado" : "todas",
-    campoFecha: "gasto",
-    periodo: { desde, hasta },
-  };
-}
-
-function fechaDeFiltro(g: GastoResumen, campo: CampoFechaKey): string | null {
-  if (campo === "gasto") return g.fecha;
-  return g.creadoEn?.slice(0, 10) ?? null;
-}
-
-function fechaEnRango(
-  fechaISO: string,
-  rango: RangoFechaKey,
-  hoy: Date,
-  periodo: { desde: string; hasta: string }
-) {
-  if (rango === "todas") return true;
-
-  if (rango === "personalizado") {
-    if (periodo.desde && fechaISO < periodo.desde) return false;
-    if (periodo.hasta && fechaISO > periodo.hasta) return false;
-    return true;
-  }
-
-  const [anio, mes, dia] = fechaISO.split("-").map(Number);
-  const fecha = new Date(anio, mes - 1, dia);
-
-  if (rango === "mes") {
-    return fecha.getFullYear() === hoy.getFullYear() && fecha.getMonth() === hoy.getMonth();
-  }
-
-  const dias = rangosFecha.find((r) => r.key === rango)?.dias ?? null;
-  if (dias === null) return true;
-
-  const limite = new Date(hoy);
-  limite.setDate(limite.getDate() - dias);
-  limite.setHours(0, 0, 0, 0);
-  return fecha >= limite;
-}
-
-export function filtrarGastos(
-  gastos: GastoResumen[],
-  filtros: FiltrosGastos,
-  hoy: Date
-): GastoResumen[] {
-  const { categoriaId, emisorId, rangoFecha, campoFecha, periodo } = filtros;
-  const q = filtros.busqueda.trim().toLowerCase();
-  return gastos.filter((g) => {
-    if (categoriaId !== "todas" && !g.categorias.some((c) => String(c.id) === categoriaId)) {
-      return false;
-    }
-    if (emisorId !== "todos" && String(g.emisorId) !== emisorId) return false;
-    if (filtros.item && !g.itemsIds.includes(filtros.item.id)) return false;
-    const fecha = fechaDeFiltro(g, campoFecha);
-    if (fecha === null) {
-      if (rangoFecha !== "todas") return false;
-    } else if (!fechaEnRango(fecha, rangoFecha, hoy, periodo)) {
-      return false;
-    }
-    if (q) {
-      const enComercio = g.emisorNombre.toLowerCase().includes(q);
-      const enItems = g.itemsNombres.some((n) => n.toLowerCase().includes(q));
-      if (!enComercio && !enItems) return false;
-    }
-    return true;
-  });
-}
+];
 
 function MenuFiltro({
   boton,

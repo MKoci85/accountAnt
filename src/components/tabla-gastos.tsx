@@ -20,7 +20,7 @@ import {
   EditarGastoAccion,
   BorrarGastoAccion,
 } from "@/components/gasto-row-acciones";
-import type { CampoFechaKey } from "@/components/filtros-gastos";
+import type { CampoFechaKey } from "@/lib/filtros-gastos";
 import type { GastoResumen } from "@/lib/gastos-server";
 
 function etiquetaCuotas(g: GastoResumen) {

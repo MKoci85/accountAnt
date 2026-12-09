@@ -10,8 +10,16 @@ import {
   itemsCatalogo,
   comprasEnCuotas,
   cuotasCompra,
+  gastosCombinablesDescartados,
 } from "@/db/schema";
-import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { agruparGastosCombinables, clavePar } from "@/lib/duplicados";
+import { mesEnCurso } from "@/lib/formato";
+import {
+  limitesDeRango,
+  type ConsultaGastos,
+  type FiltrosGastos,
+} from "@/lib/filtros-gastos";
 import { ITEM_PAGO_TARJETA } from "@/lib/clasificacion-comercios";
 import {
   fechaLimiteVentanaPrecio,
@@ -24,6 +32,7 @@ import {
 import { leerAjuste } from "@/lib/config-server";
 import {
   crearPlan,
+  noEsCompraEnCuotas,
   vincularCuotasImportadas,
   type DatosPlan,
 } from "@/lib/compras-cuotas-server";
@@ -247,8 +256,14 @@ export type GastoResumen = {
   cuotaDe: { numero: number; cantidad: number; compraGastoId: number } | null;
 };
 
-export async function listarGastosConDetalle() {
-  const filas = await db
+/**
+ * El resumen de los gastos dados, en el orden de /gastos (fecha y alta, del
+ * más nuevo al más viejo). Recibe ids, no un filtro: quien llama decide qué
+ * gastos mira, y acá sólo se leen sus líneas.
+ */
+export function resumenesDeGastos(ids: number[]): GastoResumen[] {
+  if (ids.length === 0) return [];
+  const filas = db
     .select({
       gastoId: gastos.id,
       fecha: gastos.fecha,
@@ -275,7 +290,9 @@ export async function listarGastosConDetalle() {
     .leftJoin(gastoItems, eq(gastoItems.gastoId, gastos.id))
     .leftJoin(categorias, eq(categorias.id, gastoItems.categoriaId))
     .leftJoin(itemsCatalogo, eq(itemsCatalogo.id, gastoItems.itemCatalogoId))
-    .orderBy(desc(gastos.fecha), desc(gastos.id));
+    .where(inArray(gastos.id, ids))
+    .orderBy(desc(gastos.fecha), desc(gastos.id), asc(gastoItems.id))
+    .all();
 
   const compras = new Map(
     db
@@ -286,6 +303,7 @@ export async function listarGastosConDetalle() {
       })
       .from(comprasEnCuotas)
       .leftJoin(cuotasCompra, eq(cuotasCompra.compraId, comprasEnCuotas.id))
+      .where(inArray(comprasEnCuotas.gastoId, ids))
       .groupBy(comprasEnCuotas.id)
       .all()
       .map((c) => [c.gastoId, { cantidad: c.cantidad, pagadas: c.pagadas }])
@@ -300,7 +318,7 @@ export async function listarGastosConDetalle() {
       })
       .from(cuotasCompra)
       .innerJoin(comprasEnCuotas, eq(comprasEnCuotas.id, cuotasCompra.compraId))
-      .where(isNotNull(cuotasCompra.gastoId))
+      .where(inArray(cuotasCompra.gastoId, ids))
       .all()
       .map(({ gastoId, ...c }) => [gastoId, c])
   );
@@ -352,6 +370,182 @@ export async function listarGastosConDetalle() {
   }
 
   return Array.from(porGasto.values());
+}
+
+function tieneLinea(condicion: SQL) {
+  return sql`exists (select 1 from ${gastoItems} left join ${itemsCatalogo} on ${itemsCatalogo.id} = ${gastoItems.itemCatalogoId} where ${gastoItems.gastoId} = ${gastos.id} and ${condicion})`;
+}
+
+/**
+ * Los filtros de /gastos como condición SQL. La búsqueda usa `minusculas`
+ * (`db/index.ts`) y `instr`, no `lower()` ni `like`: los de SQLite sólo pasan a
+ * minúsculas el ASCII, y `like` tomaría un `%` o un `_` tipeado como comodín.
+ */
+function condicionDeFiltros(filtros: FiltrosGastos, hoy: Date): SQL | undefined {
+  const condiciones: SQL[] = [];
+  if (filtros.categoriaId !== "todas") {
+    condiciones.push(tieneLinea(eq(gastoItems.categoriaId, Number(filtros.categoriaId))));
+  }
+  if (filtros.emisorId !== "todos") {
+    condiciones.push(eq(gastos.emisorId, Number(filtros.emisorId)));
+  }
+  if (filtros.item) {
+    condiciones.push(tieneLinea(eq(gastoItems.itemCatalogoId, filtros.item.id)));
+  }
+  const limites = limitesDeRango(filtros, hoy);
+  if (limites) {
+    const fecha =
+      filtros.campoFecha === "gasto" ? sql`${gastos.fecha}` : sql`substr(${gastos.creadoEn}, 1, 10)`;
+    condiciones.push(sql`${fecha} is not null`);
+    if (limites.desde) condiciones.push(sql`${fecha} >= ${limites.desde}`);
+    if (limites.hasta) condiciones.push(sql`${fecha} <= ${limites.hasta}`);
+  }
+  const q = filtros.busqueda.trim().toLowerCase();
+  if (q) {
+    condiciones.push(
+      or(
+        sql`instr(minusculas(${emisores.nombre}), ${q}) > 0`,
+        tieneLinea(
+          sql`instr(minusculas(coalesce(${itemsCatalogo.nombre}, ${gastoItems.descripcion})), ${q}) > 0`
+        )
+      )!
+    );
+  }
+  return condiciones.length > 0 ? and(...condiciones) : undefined;
+}
+
+export function contarGastos(): number {
+  return db.select({ n: sql<number>`count(*)` }).from(gastos).get()?.n ?? 0;
+}
+
+export function contarGastosSinRevisar(): number {
+  return (
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(gastos)
+      .where(eq(gastos.sinRevisar, true))
+      .get()?.n ?? 0
+  );
+}
+
+/**
+ * Una página de /gastos: sólo se leen las líneas de los gastos que se
+ * muestran. `soloSinRevisar` no hace nada si no queda ninguno sin revisar,
+ * para que un link viejo a `?automaticos=1` no muestre una lista vacía.
+ */
+export function paginaDeGastos(consulta: ConsultaGastos, hoy: Date) {
+  const soloSinRevisar = consulta.soloSinRevisar && contarGastosSinRevisar() > 0;
+  const condicion = soloSinRevisar
+    ? eq(gastos.sinRevisar, true)
+    : condicionDeFiltros(consulta.filtros, hoy);
+
+  const total =
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(gastos)
+      .innerJoin(emisores, eq(gastos.emisorId, emisores.id))
+      .where(condicion)
+      .get()?.n ?? 0;
+  const totalPaginas = Math.max(1, Math.ceil(total / consulta.porPagina));
+  const pagina = Math.min(consulta.pagina, totalPaginas);
+
+  const ids = db
+    .select({ id: gastos.id })
+    .from(gastos)
+    .innerJoin(emisores, eq(gastos.emisorId, emisores.id))
+    .where(condicion)
+    .orderBy(desc(gastos.fecha), desc(gastos.id))
+    .limit(consulta.porPagina)
+    .offset((pagina - 1) * consulta.porPagina)
+    .all()
+    .map((f) => f.id);
+
+  return {
+    gastos: resumenesDeGastos(ids),
+    total,
+    pagina,
+    totalPaginas,
+    soloSinRevisar,
+  };
+}
+
+/** Las claves (`clavePar`) de los pares que el usuario marcó como compras distintas. */
+export function clavesCombinablesDescartados(): Set<string> {
+  return new Set(
+    db
+      .select({
+        menor: gastosCombinablesDescartados.gastoMenorId,
+        mayor: gastosCombinablesDescartados.gastoMayorId,
+      })
+      .from(gastosCombinablesDescartados)
+      .all()
+      .map((f) => clavePar(f.menor, f.mayor))
+  );
+}
+
+/**
+ * Los grupos de gastos que `combinarGastos` aceptaría juntar, sobre toda la
+ * historia. SQL sólo preselecciona los gastos que comparten comercio no
+ * genérico y fecha con otro; la regla sigue siendo `agruparGastosCombinables`.
+ */
+export function gruposGastosCombinables(): GastoResumen[][] {
+  const ids = db
+    .select({ id: gastos.id })
+    .from(gastos)
+    .innerJoin(emisores, eq(gastos.emisorId, emisores.id))
+    .where(
+      and(
+        eq(emisores.esGenerico, false),
+        sql`exists (select 1 from ${gastos} as otro where otro.emisor_id = ${gastos.emisorId} and otro.fecha = ${gastos.fecha} and otro.id <> ${gastos.id})`
+      )
+    )
+    .all()
+    .map((f) => f.id);
+  const candidatos = resumenesDeGastos(ids);
+  const porId = new Map(candidatos.map((g) => [g.id, g]));
+  return agruparGastosCombinables(
+    candidatos.map((g) => ({ ...g, enCuotas: !!g.enCuotas || !!g.cuotaDe })),
+    clavesCombinablesDescartados()
+  ).map((grupo) => grupo.map((id) => porId.get(id)!));
+}
+
+/**
+ * Lo que muestra el dashboard del mes en curso, sumado en SQL. Una compra en
+ * cuotas cuenta como gasto registrado pero no suma (`noEsCompraEnCuotas`):
+ * suman sus cuotas.
+ */
+export function resumenDelMes(hoy: Date) {
+  const { desde } = mesEnCurso(hoy);
+  const enElMes = and(gte(gastos.fecha, desde), lte(gastos.fecha, `${desde.slice(0, 7)}-31`));
+
+  const montos = db
+    .select({
+      total: sql<number>`coalesce(sum(${gastoItems.precio} * ${gastoItems.cantidad}), 0)`,
+      hormiga: sql<number>`coalesce(sum(case when ${gastoItems.esHormiga} then ${gastoItems.precio} * ${gastoItems.cantidad} else 0 end), 0)`,
+    })
+    .from(gastoItems)
+    .innerJoin(gastos, eq(gastos.id, gastoItems.gastoId))
+    .where(and(enElMes, noEsCompraEnCuotas))
+    .get();
+
+  const cantidad =
+    db.select({ n: sql<number>`count(*)` }).from(gastos).where(enElMes).get()?.n ?? 0;
+
+  const recientes = db
+    .select({ id: gastos.id })
+    .from(gastos)
+    .where(enElMes)
+    .orderBy(desc(gastos.fecha), desc(gastos.id))
+    .limit(5)
+    .all()
+    .map((f) => f.id);
+
+  return {
+    total: montos?.total ?? 0,
+    hormiga: montos?.hormiga ?? 0,
+    cantidad,
+    recientes: resumenesDeGastos(recientes),
+  };
 }
 
 /**
