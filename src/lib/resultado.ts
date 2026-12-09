@@ -18,3 +18,11 @@ export function desenvolver<T>(resultado: Resultado<T>): T {
   if (!resultado.ok) throw new Error(resultado.error);
   return resultado.valor;
 }
+
+/**
+ * El texto de un error atrapado, para mostrarlo o registrarlo.
+ * @param porDefecto lo que se muestra si lo lanzado no es un `Error` o vino sin mensaje.
+ */
+export function mensajeDe(e: unknown, porDefecto: string): string {
+  return e instanceof Error && e.message ? e.message : porDefecto;
+}

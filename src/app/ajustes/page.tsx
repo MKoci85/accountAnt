@@ -33,13 +33,13 @@ export default async function AjustesPage() {
       </div>
 
       <ConfiguracionIaDialog
-        proveedorInicial={proveedor}
+        proveedorActivo={proveedor}
         estados={estados}
-        limitadorInicial={limitador}
+        limitador={limitador}
       />
 
-      <ConfiguracionBandeja inicial={ajustesBandeja} />
-      <ConfiguracionWhatsapp inicial={whatsapp} />
+      <ConfiguracionBandeja ajustes={ajustesBandeja} />
+      <ConfiguracionWhatsapp estado={whatsapp} />
       <ConfiguracionUmbralesDialog inicial={configAvanzada} />
       <ConfiguracionEndpointsDialog inicial={configAvanzada} />
     </PageContainer>

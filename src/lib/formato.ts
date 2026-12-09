@@ -3,8 +3,19 @@ const MESES_CORTOS = [
   "jul", "ago", "sep", "oct", "nov", "dic",
 ];
 
+/**
+ * Redondea un importe a centavos. Los totales se acumulan multiplicando
+ * (cantidad × precio, y un precio por kilo ya es una división), así que sin esto
+ * aparecen restos como `225.01694000000001`. Es el único lugar donde se redondea
+ * plata: con `toFixed`, un negativo (un descuento) redondea igual que su
+ * positivo, cosa que `Math.round` no hace.
+ */
+export function redondearCentavos(monto: number): number {
+  return Number(monto.toFixed(2));
+}
+
 export function formatearMonto(monto: number, opciones?: { decimales?: number }) {
-  const redondeado = Number(monto.toFixed(2));
+  const redondeado = redondearCentavos(monto);
   const decimales = opciones?.decimales;
   const numero =
     decimales === undefined
@@ -83,6 +94,17 @@ export function aISO(fecha: Date) {
   const mes = String(fecha.getMonth() + 1).padStart(2, "0");
   const dia = String(fecha.getDate()).padStart(2, "0");
   return `${fecha.getFullYear()}-${mes}-${dia}`;
+}
+
+/**
+ * `dd/mm hh:mm` en 24 h, armado a mano. `Intl` no sirve para algo que se
+ * dibuja en el servidor y se hidrata en el navegador: Node separa "p. m." con
+ * un espacio no separable y Chrome con uno común, y React tira el error de
+ * hidratación.
+ */
+export function formatearDiaHora(fecha: Date) {
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)} ${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
 }
 
 export function hoyISO() {

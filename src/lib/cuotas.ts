@@ -1,4 +1,5 @@
-import { formatearFechaCorta, formatearMonto } from "@/lib/formato";
+import { formatearFechaCorta, formatearMonto, redondearCentavos } from "@/lib/formato";
+import { diasEntre } from "@/lib/fechas";
 
 /** Diferencia en pesos que se toma como redondeo del banco y no como error del plan. */
 export const TOLERANCIA_CUOTA = 2;
@@ -12,21 +13,12 @@ const DIAS_CUOTA_1_AL_CIERRE = 5;
 /** Recargo máximo que se acepta al deducirlo de una cuota: más es otra compra. */
 const RECARGO_MAXIMO_PCT = 100;
 
-function redondear(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-function diasEntre(a: string, b: string): number {
-  const ms = Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`);
-  return Math.abs(Math.round(ms / 86_400_000));
-}
-
 /**
  * El total que se termina pagando: el precio más el recargo, que se toma como
  * un porcentaje sobre el precio (así se anuncia: "12 cuotas con 10% de recargo").
  */
 export function totalFinanciado(total: number, interesPct: number): number {
-  return redondear(total * (1 + interesPct / 100));
+  return redondearCentavos(total * (1 + interesPct / 100));
 }
 
 /**
@@ -35,9 +27,9 @@ export function totalFinanciado(total: number, interesPct: number): number {
  */
 function partesIguales(importe: number, partes: number): number[] {
   if (partes <= 0) return [];
-  const base = redondear(importe / partes);
+  const base = redondearCentavos(importe / partes);
   return Array.from({ length: partes }, (_, i) =>
-    i === partes - 1 ? redondear(importe - base * (partes - 1)) : base
+    i === partes - 1 ? redondearCentavos(importe - base * (partes - 1)) : base
   );
 }
 
@@ -52,7 +44,7 @@ export function planDeCuotas(
 
 /** El recargo que resulta de pagar `financiado` por algo que vale `total`. */
 export function interesImplicito(total: number, financiado: number): number {
-  return total > 0 ? redondear((financiado / total - 1) * 100) : 0;
+  return total > 0 ? redondearCentavos((financiado / total - 1) * 100) : 0;
 }
 
 export type CuotaPlan = {
@@ -144,9 +136,9 @@ export function repartoDeCuota(
   const validos = grupos.filter((g) => g.monto > 0);
   const recargo =
     capitalPorCuota > 0 && importe - capitalPorCuota >= 0.01
-      ? redondear(importe - capitalPorCuota)
+      ? redondearCentavos(importe - capitalPorCuota)
       : 0;
-  const capital = redondear(importe - recargo);
+  const capital = redondearCentavos(importe - recargo);
   const suma = validos.reduce((acc, g) => acc + g.monto, 0);
   if (!validos.length || suma <= 0) return { lineas: [], recargo };
 
@@ -154,9 +146,9 @@ export function repartoDeCuota(
   const lineas = validos.map((g, i) => {
     const monto =
       i === validos.length - 1
-        ? redondear(capital - asignado)
-        : redondear((capital * g.monto) / suma);
-    asignado = redondear(asignado + monto);
+        ? redondearCentavos(capital - asignado)
+        : redondearCentavos((capital * g.monto) / suma);
+    asignado = redondearCentavos(asignado + monto);
     return { ...g, monto };
   });
   return { lineas: lineas.filter((l) => l.monto > 0), recargo };
@@ -173,7 +165,7 @@ export function gruposDeCompra(
     porClave.set(clave, {
       categoriaId: l.categoriaId,
       esHormiga: l.esHormiga,
-      monto: redondear((previo?.monto ?? 0) + l.monto),
+      monto: redondearCentavos((previo?.monto ?? 0) + l.monto),
     });
   }
   return [...porClave.values()];
@@ -255,7 +247,7 @@ export function pareceCompraEntera(
   linea: LineaConCuota
 ): { interesPct: number } | null {
   if (gasto.total <= 0 || diasEntre(gasto.fecha, linea.fechaCompra) > 1) return null;
-  const financiado = redondear(linea.montoPesos * linea.cuota.total);
+  const financiado = redondearCentavos(linea.montoPesos * linea.cuota.total);
   if (Math.abs(financiado - gasto.total) <= TOLERANCIA_CUOTA * linea.cuota.total) {
     return { interesPct: 0 };
   }

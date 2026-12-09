@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { listarCategorias } from "@/app/actions/catalogos";
+import { listarCategorias } from "@/app/actions/categorias";
 import { obtenerProveedoresDisponiblesIA } from "@/app/actions/configuracion";
 import Link from "next/link";
 import { Lock } from "lucide-react";
@@ -65,7 +65,7 @@ export default async function NuevoGastoPage({
         </Card>
       ) : (
         <NuevoGastoForm
-          categoriasIniciales={categorias}
+          categorias={categorias}
           proveedoresIA={ia.disponibles}
           proveedorActivoIA={ia.activo}
           entranteInicial={entrante ?? undefined}

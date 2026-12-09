@@ -8,21 +8,15 @@ import {
   CampoFormulario,
 } from "@/components/dialog-formulario";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
-import { crearItemCatalogo, editarItemCatalogo } from "@/app/actions/catalogos";
+import { crearItemCatalogo, editarItemCatalogo } from "@/app/actions/items-catalogo";
 import { describirPresentacion, parsearPresentacion } from "@/lib/duplicados";
-import type { categorias } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
-
-export type ItemCatalogoConCategoria = {
-  id: number;
-  nombre: string;
-  marca: string | null;
-  tamano: string | null;
-  descripcion: string | null;
-  categoriaId: number;
-  categoriaNombre: string;
-};
+import type { Categoria, ItemCatalogoConCategoria } from "@/db/tipos";
+import {
+  ETIQUETA_SE_VENDE_POR,
+  UNIDADES,
+  normalizarUnidad,
+  type UnidadMedida,
+} from "@/lib/precios-referencia";
 
 export type NuevoItemDraft = {
   nombre: string;
@@ -30,6 +24,7 @@ export type NuevoItemDraft = {
   tamano: string;
   descripcion: string;
   categoriaId: number | "";
+  unidad: UnidadMedida;
 };
 
 export const draftItemVacio: NuevoItemDraft = {
@@ -38,6 +33,7 @@ export const draftItemVacio: NuevoItemDraft = {
   tamano: "",
   descripcion: "",
   categoriaId: "",
+  unidad: "un",
 };
 
 export function draftDesdeItem(item: ItemCatalogoConCategoria): NuevoItemDraft {
@@ -47,6 +43,7 @@ export function draftDesdeItem(item: ItemCatalogoConCategoria): NuevoItemDraft {
     tamano: item.tamano ?? "",
     descripcion: item.descripcion ?? "",
     categoriaId: item.categoriaId,
+    unidad: item.unidad,
   };
 }
 
@@ -91,6 +88,7 @@ export function NuevoItemDialog({
         tamano: draft.tamano,
         descripcion: draft.descripcion,
         categoriaId,
+        unidad: draft.unidad,
       };
       if (modoEdicion && itemExistenteId != null) {
         const item = desenvolver(await editarItemCatalogo(itemExistenteId, datos));
@@ -149,6 +147,28 @@ export function NuevoItemDialog({
           )}
         </CampoFormulario>
       </div>
+
+      <CampoFormulario label="Se vende por" htmlFor="item-unidad">
+        <Select
+          id="item-unidad"
+          value={draft.unidad}
+          onChange={(e) =>
+            onDraftChange({ ...draft, unidad: normalizarUnidad(e.target.value) })
+          }
+          className="h-8"
+        >
+          {UNIDADES.map((u) => (
+            <option key={u} value={u}>
+              {ETIQUETA_SE_VENDE_POR[u]}
+            </option>
+          ))}
+        </Select>
+        <span className="text-[11px] text-muted-foreground">
+          {draft.unidad === "un"
+            ? "Se carga cuántas unidades y el precio de cada una. Un envase fijo (Leche 1L) también va por unidad."
+            : `Se carga el peso o volumen de cada compra y el precio por ${draft.unidad}, para comparar compras de distinto tamaño.`}
+        </span>
+      </CampoFormulario>
 
       <CampoFormulario label="Descripción (opcional)" htmlFor="item-descripcion">
         <textarea

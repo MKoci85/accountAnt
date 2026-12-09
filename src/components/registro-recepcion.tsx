@@ -11,15 +11,9 @@ import {
   vaciarRegistroRecepcion,
 } from "@/app/actions/entrantes";
 import { useDebounced } from "@/hooks/use-debounced";
+import { formatearDiaHora } from "@/lib/formato";
 import type { FallaRecepcion } from "@/lib/entrantes";
 import type { FiltrosRegistro, RegistroRecepcion as Registro } from "@/lib/entrantes-server";
-
-const formatoHora = new Intl.DateTimeFormat("es-UY", {
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 const ORIGEN = {
   whatsapp: { icono: MessageCircle, texto: "WhatsApp" },
@@ -189,7 +183,7 @@ export function RegistroRecepcion({ inicial }: { inicial: Registro }) {
                     <Icono className="h-3.5 w-3.5" />
                     {texto}
                   </span>
-                  <span>{formatoHora.format(new Date(ev.fecha))}</span>
+                  <span>{formatearDiaHora(new Date(ev.fecha))}</span>
                   {ev.tipo === "whatsapp" && <span>+{ev.remitente}</span>}
                 </div>
                 {ev.tipo === "whatsapp" ? (

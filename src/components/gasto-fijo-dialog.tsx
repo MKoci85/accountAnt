@@ -1,7 +1,7 @@
 "use client";
 
 import { desenvolver } from "@/lib/resultado";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -9,10 +9,8 @@ import {
   DialogFormulario,
   CampoFormulario,
 } from "@/components/dialog-formulario";
-import { ComboboxBusqueda } from "@/components/combobox-busqueda";
+import { SelectorComercio } from "@/components/selector-comercio";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
-import { useDebounced } from "@/hooks/use-debounced";
-import { buscarEmisores, crearEmisor } from "@/app/actions/catalogos";
 import {
   crearGastoFijo,
   editarGastoFijo,
@@ -20,10 +18,7 @@ import {
 } from "@/app/actions/gastos-fijos";
 import { parsearMonto } from "@/lib/formato";
 import { cn } from "@/lib/utils";
-import type { categorias, emisores } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
-type Emisor = typeof emisores.$inferSelect;
+import type { Categoria, Emisor } from "@/db/tipos";
 
 function ordenarPorTipo(lista: Categoria[]) {
   return [...lista].sort((a, b) => {
@@ -82,24 +77,10 @@ export function GastoFijoDialog({
   const [emisorId, setEmisorId] = useState<number | null>(
     plantillaExistente?.emisorId ?? null
   );
-  const [resultados, setResultados] = useState<Emisor[]>([]);
-  const emisorQueryDebounced = useDebounced(emisorQuery);
 
   const { error, setError, isPending, enviar } = useEnvioDialog(
     "No se pudo guardar el gasto fijo"
   );
-
-  useEffect(() => {
-    const query = emisorQueryDebounced.trim();
-    if (!query || emisorId !== null) return;
-    let cancelado = false;
-    buscarEmisores(query).then((r) => {
-      if (!cancelado) setResultados(r);
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [emisorQueryDebounced, emisorId]);
 
   function handleOpenChange(next: boolean) {
     if (next) {
@@ -114,7 +95,6 @@ export function GastoFijoDialog({
       setEmisorId(plantillaExistente?.emisorId ?? null);
       setTodosLosMeses(plantillaExistente?.meses == null);
       setMesesElegidos(plantillaExistente?.meses ?? []);
-      setResultados([]);
       setError(null);
     }
     onOpenChange(next);
@@ -297,32 +277,15 @@ export function GastoFijoDialog({
           ) : undefined
         }
       >
-        <ComboboxBusqueda
+        <SelectorComercio
           id="gasto-fijo-emisor"
           query={emisorQuery}
-          onQueryChange={(valor) => {
+          elegido={emisorId !== null}
+          onEscribir={(valor) => {
             setEmisorQuery(valor);
             setEmisorId(null);
           }}
-          resultados={emisorId === null ? resultados : []}
-          claveOpcion={(e) => e.id}
-          etiquetaOpcion={(e) => e.nombre}
           onElegir={elegirEmisor}
-          accionFinal={{
-            etiqueta: `+ Crear comercio "${emisorQuery.trim()}"`,
-            onElegir: async () => {
-              const nombreEmisor = emisorQuery.trim();
-              if (!nombreEmisor) return;
-              setError(null);
-              try {
-                elegirEmisor(desenvolver(await crearEmisor({ nombre: nombreEmisor })));
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "No se pudo crear el comercio");
-              }
-            },
-          }}
-          placeholder="Buscar comercio..."
-          suspendido={emisorId !== null}
           inputClassName="pl-8"
         />
         <p className="text-[11.5px] text-muted-foreground">

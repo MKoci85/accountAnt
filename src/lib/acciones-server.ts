@@ -1,3 +1,5 @@
+import "server-only";
+
 import { unstable_rethrow } from "next/navigation";
 import type { Resultado } from "@/lib/resultado";
 
@@ -23,6 +25,16 @@ function codigoSqlite(e: unknown): { code: string; message: string } | null {
     actual = cause;
   }
   return null;
+}
+
+/**
+ * Si el error es SQLite rechazando un valor repetido (UNIQUE o clave primaria).
+ * Mira el código y no el texto: Drizzle envuelve el error de SQLite en uno
+ * propio, cuyo mensaje es la consulta fallida y no el motivo.
+ */
+export function esRepetido(e: unknown): boolean {
+  const code = codigoSqlite(e)?.code;
+  return code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT_PRIMARYKEY";
 }
 
 /**

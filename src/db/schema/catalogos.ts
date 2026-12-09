@@ -50,6 +50,14 @@ export const itemsCatalogo = sqliteTable("items_catalogo", {
     .notNull()
     .references(() => categorias.id),
   descripcion: text("descripcion"),
+  /**
+   * Cómo se vende el ítem: por unidad, por kilo o por litro. Es una propiedad
+   * del producto, no de cada compra, así que se elige al crearlo o editarlo y
+   * las líneas de gasto la toman de acá. Mismos valores que `UnidadMedida`
+   * (`lib/precios-referencia.ts`), escritos a mano porque drizzle-kit no
+   * resuelve el alias `@/`.
+   */
+  unidad: text("unidad", { enum: ["un", "kg", "L"] }).notNull().default("un"),
 });
 
 export const itemsAliasTicket = sqliteTable(

@@ -5,7 +5,7 @@ import { StatCard } from "@/components/stat-card";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageContainer } from "@/components/page-container";
 import { obtenerResumenDashboard } from "@/app/actions/gastos";
-import { contarGruposItemsSimilares } from "@/app/actions/catalogos";
+import { contarGruposItemsSimilares } from "@/app/actions/items-catalogo";
 import { obtenerResumenBandeja } from "@/app/actions/entrantes";
 import { formatearMonto, formatearFechaLarga, nombreMes } from "@/lib/formato";
 

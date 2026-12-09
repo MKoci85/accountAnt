@@ -1,11 +1,11 @@
+import { listarCategorias } from "@/app/actions/categorias";
 import {
-  listarCategorias,
   listarItemsCatalogo,
-  listarEmisores,
-  listarProveedoresCfe,
   contarComprasPorItem,
   listarItemsSimilaresDescartados,
-} from "@/app/actions/catalogos";
+} from "@/app/actions/items-catalogo";
+import { listarEmisores } from "@/app/actions/emisores";
+import { listarProveedoresCfe } from "@/app/actions/proveedores-cfe";
 import { CatalogosView } from "@/components/catalogos-view";
 import { PageContainer } from "@/components/page-container";
 
@@ -37,11 +37,11 @@ export default async function CatalogosPage({
       </div>
 
       <CatalogosView
-        categoriasIniciales={categorias}
-        itemsIniciales={items}
-        emisoresIniciales={emisores.filter((e) => !e.esGenerico)}
-        proveedoresIniciales={proveedores}
-        comprasPorItemIniciales={compras}
+        categorias={categorias}
+        items={items}
+        emisores={emisores.filter((e) => !e.esGenerico)}
+        proveedores={proveedores}
+        comprasPorItem={compras}
         similaresDescartados={descartados}
         abrirSimilares={params.similares !== undefined}
       />

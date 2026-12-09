@@ -1,4 +1,4 @@
-import { listarCategorias } from "@/app/actions/catalogos";
+import { listarCategorias } from "@/app/actions/categorias";
 import { listarGastosFijos } from "@/app/actions/gastos-fijos";
 import { GastosFijosView } from "@/components/gastos-fijos-view";
 import { PageContainer } from "@/components/page-container";

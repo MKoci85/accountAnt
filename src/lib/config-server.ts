@@ -1,3 +1,5 @@
+import "server-only";
+
 import { db } from "@/db";
 import { configuracion } from "@/db/schema";
 import { eq, like, sql } from "drizzle-orm";
@@ -406,6 +408,26 @@ export async function leerAjuste<K extends Ajuste>(
   return (Number.isFinite(n) && n > 0 ? n : porDefecto) as ValorAjuste<K>;
 }
 
+/**
+ * Tira si el texto no es una URL `http:`/`https:` (o sólo `https:`, con
+ * `soloHttps`). Sin esto cualquier texto se guardaba y el error recién
+ * aparecía al consultar, lejos de donde se escribió.
+ * @param nombre sujeto del mensaje de error ("La URL de DGI").
+ */
+export function validarUrl(texto: string, nombre: string, opciones?: { soloHttps?: boolean }) {
+  const protocolos = opciones?.soloHttps ? ["https:"] : ["http:", "https:"];
+  let url: URL;
+  try {
+    url = new URL(texto);
+  } catch {
+    throw new Error(`${nombre} no es una URL válida`);
+  }
+  if (!protocolos.includes(url.protocol)) {
+    const nombres = protocolos.map((p) => p.slice(0, -1)).join(" o ");
+    throw new Error(`${nombre} tiene que ser una dirección ${nombres}`);
+  }
+}
+
 export async function escribirAjuste(ajuste: Ajuste, valor: number | string) {
   await escribirConfig(AJUSTES[ajuste].clave, String(valor));
 }
@@ -426,8 +448,9 @@ export async function leerUrlIA(proveedor: ProveedorIA): Promise<string | null> 
 
 export async function escribirUrlIA(proveedor: ProveedorIA, url: string) {
   const valor = url.trim();
-  if (valor) await escribirConfig(claveUrlProveedor(proveedor), valor);
-  else await borrarConfig(claveUrlProveedor(proveedor));
+  if (!valor) return borrarConfig(claveUrlProveedor(proveedor));
+  validarUrl(valor, "La URL del proveedor");
+  await escribirConfig(claveUrlProveedor(proveedor), valor);
 }
 
 const PREFIJO_CATALOGO = "ia_modelos_";

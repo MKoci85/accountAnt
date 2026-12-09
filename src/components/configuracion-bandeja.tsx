@@ -1,7 +1,7 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
-import { useState, useTransition } from "react";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
+import { useOptimistic, useState, useTransition } from "react";
 import { Inbox } from "lucide-react";
 import {
   guardarAjusteBandeja,
@@ -36,21 +36,28 @@ const OPCIONES: {
   },
 ];
 
-export function ConfiguracionBandeja({ inicial }: { inicial: AjustesBandeja }) {
-  const [ajustes, setAjustes] = useState(inicial);
+/**
+ * Los interruptores de la bandeja. Lo que se ve es `useOptimistic` sobre las
+ * props: el cambio se muestra apenas se toca, y al terminar la action vale lo
+ * que diga el servidor (la action revalida /ajustes), así que un error vuelve
+ * solo al valor guardado.
+ */
+export function ConfiguracionBandeja({ ajustes }: { ajustes: AjustesBandeja }) {
+  const [visibles, aplicar] = useOptimistic(
+    ajustes,
+    (actuales, cambio: Partial<AjustesBandeja>) => ({ ...actuales, ...cambio })
+  );
   const [error, setError] = useState<string | null>(null);
   const [guardando, startGuardado] = useTransition();
 
   function cambiar(ajuste: keyof AjustesBandeja, activo: boolean) {
-    const previo = ajustes;
-    setAjustes({ ...ajustes, [ajuste]: activo });
     setError(null);
     startGuardado(async () => {
+      aplicar({ [ajuste]: activo });
       try {
         desenvolver(await guardarAjusteBandeja(ajuste, activo));
       } catch (e) {
-        setAjustes(previo);
-        setError(e instanceof Error ? e.message : "No se pudo guardar");
+        setError(mensajeDe(e, "No se pudo guardar"));
       }
     });
   }
@@ -69,7 +76,7 @@ export function ConfiguracionBandeja({ inicial }: { inicial: AjustesBandeja }) {
           >
             <input
               type="checkbox"
-              checked={ajustes[ajuste]}
+              checked={visibles[ajuste]}
               disabled={guardando}
               onChange={(e) => cambiar(ajuste, e.target.checked)}
               className="mt-0.5 h-3.5 w-3.5 accent-primary"

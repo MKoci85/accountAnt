@@ -1,20 +1,11 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ArrowUp,
-  FileJson,
-  MessageSquarePlus,
-  Pencil,
-  Trash2,
-  TriangleAlert,
-  X,
-} from "lucide-react";
+import { ArrowUp, FileJson, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
@@ -23,26 +14,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ConfirmarBorradoDialog } from "@/components/confirmar-borrado-dialog";
-import { DialogoNuevaConversacion } from "@/components/dialogo-nueva-conversacion";
 import { EsperandoIA } from "@/components/esperando-ia";
+import { ListaConversaciones } from "@/components/lista-conversaciones";
 import {
-  borrarConversacion,
-  descartarAdjuntoPendiente,
   enviarMensaje,
-  prepararReporteParaChat,
-  renombrarConversacion,
-  reutilizarAdjunto,
   type ConversacionCompleta,
   type MensajeChat,
-  type ResumenAdjunto,
   type ResumenConversacion,
 } from "@/app/actions/chat-ia";
+import {
+  descartarAdjuntoPendiente,
+  prepararReporteParaChat,
+  reutilizarAdjunto,
+} from "@/app/actions/adjuntos-chat";
+import type { ResumenAdjunto } from "@/lib/adjuntos-chat-server";
 import type { ProveedorDisponibleIA } from "@/app/actions/configuracion";
 import type { EstadoCuota } from "@/lib/limitador-ia";
 import { separarReporteAdjunto, UMBRAL_AVISO_CONTEXTO } from "@/lib/chat-ia";
 import type { ProveedorIA } from "@/lib/proveedores-ia";
-import { formatearFechaLarga, mesEnCurso } from "@/lib/formato";
+import { mesEnCurso } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 export function ChatIAView({
@@ -87,165 +77,6 @@ export function ChatIAView({
         </Card>
       )}
     </div>
-  );
-}
-
-function ListaConversaciones({
-  conversaciones,
-  activaId,
-  proveedores,
-  proveedorActivo,
-  onCreada,
-}: {
-  conversaciones: ResumenConversacion[];
-  activaId: number | null;
-  proveedores: ProveedorDisponibleIA[];
-  proveedorActivo: ProveedorIA;
-  onCreada: (id: number) => void;
-}) {
-  const router = useRouter();
-  const [creando, setCreando] = useState(false);
-  const [aBorrar, setABorrar] = useState<ResumenConversacion | null>(null);
-  const [renombrando, setRenombrando] = useState<number | null>(null);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-full justify-start gap-2"
-        onClick={() => setCreando(true)}
-      >
-        <MessageSquarePlus className="h-4 w-4" />
-        Nueva conversación
-      </Button>
-
-      <div className="flex flex-col gap-1">
-        {conversaciones.map((c) => (
-          <div
-            key={c.id}
-            className={cn(
-              "group flex items-center gap-1 rounded-lg border px-2.5 py-2 transition-colors",
-              c.id === activaId
-                ? "border-border bg-muted"
-                : "border-transparent hover:bg-muted/50",
-            )}
-          >
-            {renombrando === c.id ? (
-              <TituloEditable
-                id={c.id}
-                titulo={c.titulo}
-                onCerrar={() => setRenombrando(null)}
-              />
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 text-left"
-                  onClick={() => router.push(`/reportes/asistente/${c.id}`)}
-                >
-                  <div className="truncate text-[12.5px] font-medium">
-                    {c.titulo}
-                  </div>
-                  <div className="truncate text-[11px] text-muted-foreground">
-                    {formatearFechaLarga(new Date(c.actualizadaEn))} · {c.modelo}
-                  </div>
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Renombrar ${c.titulo}`}
-                  className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
-                  onClick={() => setRenombrando(c.id)}
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Borrar ${c.titulo}`}
-                  className="shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
-                  onClick={() => setABorrar(c)}
-                >
-                  <Trash2 />
-                </Button>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {creando && (
-        <DialogoNuevaConversacion
-          open
-          onOpenChange={setCreando}
-          proveedores={proveedores}
-          proveedorActivo={proveedorActivo}
-          onCreada={onCreada}
-        />
-      )}
-
-      <ConfirmarBorradoDialog
-        open={aBorrar !== null}
-        onOpenChange={(open) => !open && setABorrar(null)}
-        titulo="¿Borrar esta conversación?"
-        descripcion="Se borran todos sus mensajes. No se puede deshacer."
-        onConfirmar={async () => {
-          if (!aBorrar) return;
-          const borrada = aBorrar.id;
-          desenvolver(await borrarConversacion(borrada));
-          setABorrar(null);
-          if (borrada === activaId) router.push("/reportes/asistente");
-          else router.refresh();
-        }}
-      />
-    </div>
-  );
-}
-
-function TituloEditable({
-  id,
-  titulo,
-  onCerrar,
-}: {
-  id: number;
-  titulo: string;
-  onCerrar: () => void;
-}) {
-  const router = useRouter();
-  const [texto, setTexto] = useState(titulo);
-  const [guardando, startGuardado] = useTransition();
-
-  function guardar() {
-    const limpio = texto.trim();
-    if (!limpio || limpio === titulo) {
-      onCerrar();
-      return;
-    }
-    startGuardado(async () => {
-      desenvolver(await renombrarConversacion(id, limpio));
-      onCerrar();
-      router.refresh();
-    });
-  }
-
-  return (
-    <Input
-      autoFocus
-      value={texto}
-      disabled={guardando}
-      aria-label="Nombre de la conversación"
-      className="h-7 text-[12.5px]"
-      onChange={(e) => setTexto(e.target.value)}
-      onBlur={guardar}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          guardar();
-        }
-        if (e.key === "Escape") onCerrar();
-      }}
-    />
   );
 }
 
@@ -341,7 +172,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
         desenvolver(await descartarAdjuntoPendiente(conversacion.id));
       } catch (e) {
         setAdjunto(quitado);
-        setError(e instanceof Error ? e.message : "No se pudo quitar el reporte adjunto");
+        setError(mensajeDe(e, "No se pudo quitar el reporte adjunto"));
         return;
       }
       if (quitado?.usadoEn) {

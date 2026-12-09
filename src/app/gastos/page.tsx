@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import {
-  listarGastos,
-  listarGastosCombinablesDescartados,
-} from "@/app/actions/gastos";
-import { listarCategorias, listarEmisores } from "@/app/actions/catalogos";
+import { listarGastos, listarGastosCombinablesDescartados } from "@/app/actions/gastos";
+import { listarCategorias } from "@/app/actions/categorias";
+import { listarEmisores } from "@/app/actions/emisores";
 import { GastosView } from "@/components/gastos-view";
 import { PageContainer } from "@/components/page-container";
 

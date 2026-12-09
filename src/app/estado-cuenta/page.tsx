@@ -1,4 +1,5 @@
-import { listarCategorias, listarEmisores } from "@/app/actions/catalogos";
+import { listarCategorias } from "@/app/actions/categorias";
+import { listarEmisores } from "@/app/actions/emisores";
 import { obtenerProveedoresDisponiblesIA } from "@/app/actions/configuracion";
 import {
   listarEstadosCuenta,

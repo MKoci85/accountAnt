@@ -4,10 +4,10 @@ import { accion } from "@/lib/acciones-server";
 import { db } from "@/db";
 import { categorias, emisores, gastoItems, gastos, gastosFijos } from "@/db/schema";
 import { asc, eq, isNotNull, sql } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
-import { obtenerOCrearEmisorGenerico } from "@/app/actions/catalogos";
-import { guardarGasto } from "@/app/actions/gastos";
-import { hoyISO } from "@/lib/formato";
+import { obtenerOCrearEmisorGenerico } from "@/lib/catalogo-server";
+import { hoyISO, redondearCentavos } from "@/lib/formato";
+import { revalidarGastos } from "@/lib/revalidacion";
+import { guardarGasto } from "@/lib/gastos-server";
 
 export type GastoFijoConEstado = {
   id: number;
@@ -27,12 +27,6 @@ export type GastoFijoConEstado = {
   correspondeEsteMes: boolean;
   cantidadPagos: number;
 };
-
-function revalidarGastosFijos() {
-  revalidatePath("/gastos-fijos");
-  revalidatePath("/gastos");
-  revalidatePath("/");
-}
 
 function mesDe(fechaISO: string) {
   return fechaISO.slice(0, 7);
@@ -106,7 +100,7 @@ export async function listarGastosFijos(): Promise<GastoFijoConEstado[]> {
       ...plantilla,
       ultimoPagoId: ultimo?.id ?? null,
       ultimoPagoFecha: ultimo?.fecha ?? null,
-      ultimoPagoImporte: ultimo ? Number(ultimo.total.toFixed(2)) : null,
+      ultimoPagoImporte: ultimo ? redondearCentavos(ultimo.total) : null,
       pagadoEsteMes: ultimo ? mesDe(ultimo.fecha) === mesActual : false,
       correspondeEsteMes:
         plantilla.meses == null || plantilla.meses.includes(numeroMesActual),
@@ -156,7 +150,7 @@ export const crearGastoFijo = accion(async (datos: {
     })
     .returning();
 
-  revalidarGastosFijos();
+  revalidarGastos();
   return plantilla;
 });
 
@@ -184,13 +178,13 @@ export const editarGastoFijo = accion(async (
     .where(eq(gastosFijos.id, id))
     .returning();
 
-  revalidarGastosFijos();
+  revalidarGastos();
   return plantilla;
 });
 
 export const cambiarActivoGastoFijo = accion(async (id: number, activo: boolean) => {
   await db.update(gastosFijos).set({ activo }).where(eq(gastosFijos.id, id));
-  revalidarGastosFijos();
+  revalidarGastos();
 });
 
 /**
@@ -199,7 +193,7 @@ export const cambiarActivoGastoFijo = accion(async (id: number, activo: boolean)
  */
 export const borrarGastoFijo = accion(async (id: number) => {
   await db.delete(gastosFijos).where(eq(gastosFijos.id, id));
-  revalidarGastosFijos();
+  revalidarGastos();
 });
 
 /**
@@ -253,6 +247,6 @@ export const pagarGastoFijo = accion(async (
     .set({ importe: datos.importe })
     .where(eq(gastosFijos.id, id));
 
-  revalidarGastosFijos();
+  revalidarGastos();
   return gasto;
 });

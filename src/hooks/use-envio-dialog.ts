@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { mensajeDe } from "@/lib/resultado";
 
 /**
  * Maneja el ciclo de guardado de un diálogo: estado pending, mensaje de
@@ -17,7 +18,7 @@ export function useEnvioDialog(mensajeFallback: string) {
       try {
         await operacion();
       } catch (e) {
-        setError(e instanceof Error ? e.message : mensajeFallback);
+        setError(mensajeDe(e, mensajeFallback));
       }
     });
   }

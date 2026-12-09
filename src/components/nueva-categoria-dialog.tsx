@@ -10,10 +10,8 @@ import {
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
 import { Check, Pipette } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { crearCategoria, editarCategoria } from "@/app/actions/catalogos";
-import type { categorias } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
+import { crearCategoria, editarCategoria } from "@/app/actions/categorias";
+import type { Categoria } from "@/db/tipos";
 
 const PALETA_COLORES = [
   "#8fae87",
@@ -42,7 +40,7 @@ export function NuevaCategoriaDialog({
   onOpenChange: (open: boolean) => void;
   nombreInicial?: string;
   categoriaExistente?: Categoria | null;
-  onCreada: (categoria: Categoria) => void;
+  onCreada?: (categoria: Categoria) => void;
   onEditada?: (categoria: Categoria) => void;
 }) {
   const modoEdicion = !!categoriaExistente;
@@ -72,19 +70,13 @@ export function NuevaCategoriaDialog({
 
   function handleSubmit() {
     enviar(async () => {
+      const datos = { nombre, color, descripcion, esServicio };
       if (categoriaExistente) {
-        onEditada?.(
-          desenvolver(await editarCategoria(categoriaExistente.id, {
-            nombre,
-            color,
-            descripcion,
-            esServicio,
-          }))
-        );
+        const editada = desenvolver(await editarCategoria(categoriaExistente.id, datos));
+        onEditada?.(editada);
       } else {
-        onCreada(
-          desenvolver(await crearCategoria({ nombre, color, descripcion, esServicio }))
-        );
+        const creada = desenvolver(await crearCategoria(datos));
+        onCreada?.(creada);
       }
       onOpenChange(false);
     });

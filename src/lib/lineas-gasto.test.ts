@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aUnidadDelItem,
   aplicarHormigaHeredada,
   desvincularDeCatalogo,
   esLineaDeServicio,
@@ -10,10 +11,7 @@ import {
   pesoDesdeTotal,
   type LineaGasto,
 } from "@/lib/lineas-gasto";
-import type { LineaDesdeTicket } from "@/components/escaner-comprobante";
-import type { categorias } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
+import type { Categoria, LineaDesdeTicket } from "@/db/tipos";
 
 function categoria(id: number, nombre: string, esServicio = false): Categoria {
   return { id, nombre, color: null, descripcion: null, esServicio };
@@ -33,6 +31,7 @@ function linea(parcial: Partial<LineaGasto> = {}): LineaGasto {
       descripcion: null,
       categoriaId: ALMACEN.id,
       categoriaNombre: ALMACEN.nombre,
+      unidad: "un",
     },
     categoriaId: ALMACEN.id,
     categoriaNombre: ALMACEN.nombre,
@@ -273,6 +272,7 @@ describe("lineasDesdeTicket", () => {
           descripcion: null,
           categoriaId: 5,
           categoriaNombre: "Lácteos",
+          unidad: "un",
         },
         bloqueada: true,
       }),
@@ -280,6 +280,59 @@ describe("lineasDesdeTicket", () => {
     expect(l.item.id).toBe(42);
     expect(l.categoriaId).toBe(5);
     expect(l.bloqueada).toBe(true);
+  });
+});
+
+describe("la unidad la decide el ítem", () => {
+  const itemDe = (unidad: "un" | "kg" | "L") => ({
+    id: 7,
+    nombre: "Producto",
+    marca: null,
+    tamano: null,
+    descripcion: null,
+    categoriaId: ALMACEN.id,
+    categoriaNombre: ALMACEN.nombre,
+    unidad,
+  });
+
+  it("un ítem por kilo sin peso en el ticket queda como peso desconocido, con el total", () => {
+    const [l] = lineasDesdeTicket([
+      delTicket({ precio: 300, unidadesTicket: 2, itemCatalogo: itemDe("kg") }),
+    ]);
+    expect(l).toMatchObject({ unidad: "kg", cantidad: 1, precio: 300, esPesoDesconocido: true });
+  });
+
+  it("un ítem por kilo con peso en el ticket usa el peso", () => {
+    const [l] = lineasDesdeTicket([
+      delTicket({ precio: 195, pesoTicket: 0.3, itemCatalogo: itemDe("kg") }),
+    ]);
+    expect(l).toMatchObject({ unidad: "kg", cantidad: 0.3, precio: 650, esPesoDesconocido: false });
+  });
+
+  it("un ítem por unidad conserva las piezas aunque el ticket las lea como litros", () => {
+    const [l] = lineasDesdeTicket([
+      delTicket({ precio: 110, tamanoTicket: "1L", unidadesTicket: 2, itemCatalogo: itemDe("un") }),
+    ]);
+    expect(l).toMatchObject({ unidad: "un", cantidad: 2, precio: 55 });
+  });
+
+  it("pasar una línea por peso a unidad conserva el total", () => {
+    const l = aUnidadDelItem(linea({ unidad: "kg", cantidad: 0.35, precio: 600 }), "un");
+    expect(l).toMatchObject({ unidad: "un", cantidad: 1, precio: 210 });
+  });
+
+  it("kg y L sólo cambian la etiqueta", () => {
+    const l = aUnidadDelItem(linea({ unidad: "kg", cantidad: 1.5, precio: 80 }), "L");
+    expect(l).toMatchObject({ unidad: "L", cantidad: 1.5, precio: 80 });
+  });
+});
+
+describe("precio unitario desde el total de la línea", () => {
+  it("usa los decimales justos para que cantidad × precio vuelva al total", () => {
+    const [l] = lineasDesdeTicket([delTicket({ precio: 85, unidadesTicket: 6 })]);
+    expect(l.cantidad).toBe(6);
+    expect(l.precio).toBe(14.167);
+    expect(Math.abs((l.precio as number) * 6 - 85)).toBeLessThan(0.005);
   });
 });
 
@@ -297,6 +350,7 @@ describe("origenTicket", () => {
           descripcion: null,
           categoriaId: 5,
           categoriaNombre: "Bebidas",
+          unidad: "un",
         },
       }),
     ]);
@@ -304,6 +358,25 @@ describe("origenTicket", () => {
       nombre: "COCA COLA 1,5 LT RET",
       tamano: "1,5 LT",
     });
+  });
+
+  it("anota el alias por el que se reconoció la línea, para olvidarlo al desvincular", () => {
+    const item = {
+      id: 42,
+      nombre: "Coca Cola 1.5L",
+      marca: null,
+      tamano: null,
+      descripcion: null,
+      categoriaId: 5,
+      categoriaNombre: "Bebidas",
+      unidad: "un" as const,
+    };
+    const [porAlias, porNombre] = lineasDesdeTicket([
+      delTicket({ nombreTicket: "COCA 1,5", itemCatalogo: item, aliasTicket: "COCA 1,5", precio: 90 }),
+      delTicket({ nombreTicket: "Coca Cola 1.5L", itemCatalogo: item, aliasTicket: null, precio: 95 }),
+    ]);
+    expect(porAlias.aliasRegistrado).toEqual({ itemCatalogoId: 42, texto: "COCA 1,5" });
+    expect(porNombre.aliasRegistrado).toBeUndefined();
   });
 });
 
@@ -325,6 +398,7 @@ describe("desvincularDeCatalogo", () => {
       descripcion: null,
       categoriaId: 5,
       categoriaNombre: "Bebidas",
+      unidad: "un",
     },
     cantidad: 2,
     precio: 130,

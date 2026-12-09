@@ -1,5 +1,4 @@
 import { after } from "next/server";
-import { revalidatePath } from "next/cache";
 import { firmaValida, mensajesDeWebhook } from "@/lib/whatsapp";
 import {
   leerConfigWhatsapp,
@@ -7,6 +6,7 @@ import {
   registrarMensaje,
   reintentarMensajesInterrumpidos,
 } from "@/lib/whatsapp-server";
+import { revalidarBandeja } from "@/lib/revalidacion";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     });
     if (!nuevos.length && !retomados) return;
     try {
-      revalidatePath("/", "layout");
+      revalidarBandeja();
     } catch {}
   });
 

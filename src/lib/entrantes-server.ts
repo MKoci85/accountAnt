@@ -1,9 +1,10 @@
 /**
- * Almacenamiento de la bandeja: filas y fotos. Deliberadamente sin "use server"
- * (escribe en disco y recibe Buffers) y sin importar ninguna acción:
- * `actions/gastos.ts` depende de esto, y la lectura de comprobantes
- * (`entrantes-recepcion.ts`) depende de `actions/gastos.ts`.
+ * Almacenamiento de la bandeja: filas, fotos y el registro de recepción. La
+ * lectura de un comprobante y la decisión de adónde va están aparte, en
+ * `entrantes-recepcion.ts`, que depende de esto y no al revés.
  */
+import "server-only";
+
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import {

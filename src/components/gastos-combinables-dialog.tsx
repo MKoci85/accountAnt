@@ -3,27 +3,15 @@
 import { desenvolver } from "@/lib/resultado";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogoPorGrupos } from "@/components/dialogo-por-grupos";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
-import {
-  combinarGastos,
-  descartarGastosCombinables,
-  type GastoResumen,
-} from "@/app/actions/gastos";
+import { combinarGastos, descartarGastosCombinables } from "@/app/actions/gastos";
 import { formatearFechaCorta, formatearMonto } from "@/lib/formato";
+import type { GastoResumen } from "@/lib/gastos-server";
 
 function GrupoCombinable({ grupo }: { grupo: GastoResumen[] }) {
-  const router = useRouter();
   const [seleccionados, setSeleccionados] = useState(() =>
     grupo.map((g) => g.id)
   );
@@ -50,7 +38,6 @@ function GrupoCombinable({ grupo }: { grupo: GastoResumen[] }) {
   function ejecutar(operacion: (ids: number[]) => Promise<void>) {
     enviar(async () => {
       await operacion(seleccionados);
-      router.refresh();
     });
   }
 
@@ -134,58 +121,17 @@ export function GastosCombinablesDialog({
   onOpenChange: (open: boolean) => void;
   grupos: GastoResumen[][];
 }) {
-  const [indice, setIndice] = useState(0);
-  const actual = Math.min(indice, Math.max(grupos.length - 1, 0));
-  const grupo = grupos[actual];
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Gastos que se podrían combinar</DialogTitle>
-          <DialogDescription>
-            Gastos del mismo comercio y la misma fecha, que pueden ser una
-            sola compra cargada en partes (por ejemplo, el QR y el estado de
-            cuenta por separado).
-          </DialogDescription>
-        </DialogHeader>
-
-        {grupo ? (
-          <>
-            {grupos.length > 1 && (
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={actual === 0}
-                  onClick={() => setIndice(actual - 1)}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </Button>
-                <span>
-                  Grupo {actual + 1} de {grupos.length}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={actual >= grupos.length - 1}
-                  onClick={() => setIndice(actual + 1)}
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            )}
-            <GrupoCombinable
-              key={grupo.map((g) => g.id).join("-")}
-              grupo={grupo}
-            />
-          </>
-        ) : (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No quedan gastos por combinar.
-          </p>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogoPorGrupos
+      open={open}
+      onOpenChange={onOpenChange}
+      grupos={grupos}
+      claveGrupo={(grupo) => grupo.map((g) => g.id).join("-")}
+      titulo="Gastos que se podrían combinar"
+      descripcion="Gastos del mismo comercio y la misma fecha, que pueden ser una sola compra cargada en partes (por ejemplo, el QR y el estado de cuenta por separado)."
+      vacio="No quedan gastos por combinar."
+    >
+      {(grupo) => <GrupoCombinable grupo={grupo} />}
+    </DialogoPorGrupos>
   );
 }

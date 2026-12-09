@@ -47,7 +47,6 @@ export function EditarGastoAccion({ gastoId }: { gastoId: number }) {
 }
 
 export function BorrarGastoAccion({ gastoId }: { gastoId: number }) {
-  const router = useRouter();
   const [confirmarOpen, setConfirmarOpen] = useState(false);
 
   return (
@@ -69,7 +68,6 @@ export function BorrarGastoAccion({ gastoId }: { gastoId: number }) {
         descripcion="Esta acción no se puede deshacer. Se van a borrar todas sus líneas."
         onConfirmar={async () => {
           desenvolver(await borrarGasto(gastoId));
-          router.refresh();
         }}
       />
     </div>

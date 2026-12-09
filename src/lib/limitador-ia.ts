@@ -7,6 +7,7 @@ import {
   leerTpmEfectivo,
 } from "@/lib/config-server";
 import { configDe, type ProveedorIA } from "@/lib/proveedores-ia";
+import type { OrigenUsoIA } from "@/db/tipos";
 
 export const VENTANA_MINUTO_MS = 60_000;
 
@@ -155,7 +156,7 @@ export async function registrarUso(
   proveedor: ProveedorIA,
   modelo: string,
   tokensEstimados: number,
-  origen: (typeof usoIA.$inferInsert)["origen"],
+  origen: OrigenUsoIA,
 ): Promise<void> {
   const ahora = Date.now();
 

@@ -37,6 +37,8 @@ Hoy hay tipos de dominio definidos dentro de componentes, y `lib/` y `app/action
 
 **Hecho cuando:** `grep -rn "from \"@/components\|from \"@/app" src/lib` sólo devuelve tests (o nada), y no queda ningún `type X = typeof y.$inferSelect` fuera de `src/db/tipos.ts`.
 
+**Estado: hecho en lo que es de tipos.** También se movieron `GastoDetalle` (lo importaba `lib/lineas-gasto.ts` desde `actions/gastos.ts`) con `CompraEnCuotasDetalle`/`CuotaDeCompraDetalle`, y `OrigenUsoIA`. El `grep` todavía devuelve los imports de `lib/entrantes-recepcion.ts` a `guardarGasto`, `consultarCFE` e `interpretarLinkCfeConIA`: son funciones, no tipos, y se resuelven en el paso 3 (problema B). Quedan inline, a propósito, los `$inferSelect` de tablas que se usan en un solo lugar (`estadosCuenta`, `movimientosEstadoCuenta`, `comprasEnCuotas`, `cuotasCompra`): no son redeclaraciones.
+
 ---
 
 ## Paso 2 — Helpers compartidos
@@ -53,6 +55,11 @@ Antes de partir archivos grandes, juntar lo que está copiado en varios, para qu
 - **Revalidación por dominio**: `revalidatePath("/gastos")` + `revalidatePath("/")` se repite 7 veces en `actions/gastos.ts`. Sólo catálogos tiene `revalidarCatalogos()`. Crear el equivalente por dominio (`revalidarGastos`, `revalidarBandeja`, …) para que agregar una página que muestra gastos sea un cambio en un lugar.
 
 **Hecho cuando:** cada uno de esos helpers existe una sola vez y no quedan copias.
+
+**Estado: hecho.** `lib/fechas.ts` (`diasEntre`, `sumarDias`, `sumarMeses`), `redondearCentavos` en `lib/formato.ts`, `mensajeDe` en `lib/resultado.ts` y `lib/revalidacion.ts` (`revalidarGastos`, `revalidarCatalogos`, `revalidarBandeja`). Diferencias con lo escrito arriba:
+- El redondeo absorbió también los ~25 `Number(x.toFixed(2))`, no sólo los `Math.round`; queda el criterio de `toFixed`, que redondea un negativo igual que su positivo.
+- `mensajeError` de catálogos no se reemplazó por `mensajeDeError` (perdía el nombre en "Ya existe una categoría llamada X"): pasó a `esRepetido(e)` en `acciones-server.ts`, que mira el código de SQLite. Igual en `guardarGasto`. Los dos `includes("UNIQUE")` nunca funcionaban — Drizzle envuelve el error y su mensaje es la consulta, no el motivo —, así que esos mensajes específicos recién ahora aparecen.
+- `fechaLimiteVentanaPrecio` también se corría un día con el día 1 del mes (01/05 − 4 meses daba 31/12), no sólo a fin de mes; los dos casos tienen test.
 
 ---
 
@@ -97,6 +104,14 @@ Verificar si Next 16 resuelve `import "server-only"` sin instalar el paquete; si
 
 **Hecho cuando:** ningún archivo de `src/lib/` importa de `@/app/actions`, cada export de un `"use server"` tiene un llamador en `src/components/` o `src/app/**/page.tsx`, y los flujos de QR, bandeja (subida y WhatsApp), estado de cuenta y gasto fijo funcionan igual que antes.
 
+**Estado: hecho en código; falta probar a mano los flujos que escriben.** Módulos nuevos: `gastos-server`, `catalogo-server`, `cfe-server`, `ia-server`, `estado-cuenta-server` (que absorbió `estados-cuenta-server.ts`, el disco de los PDFs: dos archivos casi homónimos confundían). Lo que quedó distinto de lo escrito arriba:
+- El criterio del llamador se amplió a layouts y route handlers.
+- `obtenerOCrearEmisorGenerico` era una escritura llamada desde el formulario sin `accion` (se le pasó al paso 0): ahora va envuelta, y el botón muestra el error si falla.
+- `importarMovimientos` también se mudó entero al dominio; en la action queda el envoltorio con `accion` y la revalidación.
+- `entrantes-server` / `entrantes-recepcion` siguen separados: el ciclo ya no existe, pero juntos pasarían las 600 líneas del paso 4 y son dos responsabilidades (guardar y recibir).
+- `server-only` no se instaló: Next lo resuelve solo, y `vitest.config.mts` lo aliasa a la copia vacía de Next.
+- Para el paso 4: `lib/estado-cuenta-server.ts` quedó en ~1150 líneas (la action bajó a ~220), así que el que hay que partir es el del dominio.
+
 ---
 
 ## Paso 4 — Partir los módulos grandes de servidor
@@ -114,6 +129,14 @@ Con la lógica ya en su capa, dividir por responsabilidad.
 
 **Hecho cuando:** ningún archivo de `src/lib/` ni de `src/app/actions/` supera ~600 líneas, y los tests pasan sin cambios de expectativa (sólo de ruta de import).
 
+**Estado: hecho en código; falta probar a mano los flujos.** El más grande que queda es `lib/cotejo-estado-cuenta-server.ts` (612). Los tests son los mismos 258, partidos en 7 archivos bajo `lib/cfe/`. Diferencias con lo escrito arriba:
+- `lib/cfe/`: además de `qr.ts`, `dgi.ts` y `procesadores/`, hay `comprobante.ts` (tipos, `parsearNombreItem`, los parsers de montos, `textoDePdf`, `lineasDeTexto`, `monedaDesdeTexto` — el ex `mapearMonedaUcfe`, que usaban cuatro procesadores) y `pedir-server.ts`. En vez de separar parser y fetch en dos archivos por procesador, cada procesador recibe `pedir` por parámetro: el archivo queda puro y su test no toca la DB. `parsearComprobanteHtml` pasó a llamarse `parsearComprobanteScanntech`.
+- El `vi.mock("@/db")` desapareció, y también el alias de `server-only` en `vitest.config.mts`: ningún test llega ya a un módulo de servidor, y sin el alias uno que llegara fallaría al importar en vez de abrir la base.
+- `actions/catalogos.ts` → `categorias.ts`, `items-catalogo.ts`, `proveedores-cfe.ts`, `emisores.ts`.
+- `lib/estado-cuenta-server.ts` → él mismo (lectura del PDF, registro, borrador y PDFs en disco), `cotejo-estado-cuenta-server.ts` e `importacion-estado-cuenta-server.ts`.
+- También superaban el límite `actions/chat-ia.ts` (798) y `actions/gastos.ts` (683): los adjuntos del chat pasaron a `actions/adjuntos-chat.ts` + `lib/adjuntos-chat-server.ts` (lo que comparten las dos actions no puede exportarse de un `"use server"`), y las referencias, el historial y marcar oferta a `actions/precios.ts`.
+- `FiltrosReporte` se mudó a `db/tipos.ts`: lo necesitaba `lib/adjuntos-chat-server.ts`, y `lib/` no importa de `app/`.
+
 ---
 
 ## Paso 5 — Hooks y componentes reutilizables
@@ -126,6 +149,13 @@ UI que hoy está copiada.
 4. **`CamposProveedorCfe`**: el escáner (`escaner-comprobante.tsx`) rearma a mano el formulario de `ProveedorCfeDialog` (selector de procesadores conocidos, precarga de URL, nombre). Extraer los campos a un componente y usarlo en los dos; de paso el escáner gana el check "Probar con comercios sin proveedor", que hoy no tiene.
 
 **Hecho cuando:** no queda ningún `let cancelado = false` fuera de los hooks, y los dos diálogos de duplicados y los dos selectores de comercio usan el componente compartido.
+
+**Estado: hecho en código; falta probar a mano los flujos.** `hooks/use-pedido.ts` (`usePedido(clave, pedir, alResolver?)`) y `hooks/use-busqueda-remota.ts` encima; `components/selector-comercio.tsx`, `dialogo-por-grupos.tsx` y `campos-proveedor-cfe.tsx`. Diferencias con lo escrito arriba:
+- La primitiva es `usePedido`, no `useBusquedaRemota`: la carga de referencias, la hormiga heredada y el historial de precios no son búsquedas pero tenían el mismo `let cancelado` sin `catch`. `pedir` y `alResolver` se leen con `useEffectEvent`, así que una lambda nueva por render no vuelve a disparar el pedido; lo único que lo dispara es la clave (o `recargar`, que usa el historial después de marcar una oferta).
+- Los errores ahora se ven: debajo de cada buscador y, si fallan las referencias de precio, un aviso en el encabezado de ítems (el sobreprecio se calcula en el cliente y sin referencias se guardaría sin marcar). La hormiga heredada falla en silencio: es una sugerencia.
+- El error de "+ Crear comercio" del gasto fijo pasó de abajo del diálogo a abajo del buscador.
+- `ComercioDeLinea` quedó aparte: filtra una lista local y un comercio nuevo no se crea hasta importar.
+- El escáner ganó el check "Probar con comercios sin proveedor" y también el campo de formato y el nombre siempre visible. Como `guardarProveedorEmisor` pasa por `obtenerOCrearProveedorCfe`, que devuelve el proveedor existente sin tocarlo, el check no hacía nada con uno ya cargado: ahora, si se pide y el formato lo soporta, se le activa (nunca se desactiva por esa vía).
 
 ---
 
@@ -143,6 +173,16 @@ Con las piezas del paso 5 disponibles, achicar las dos vistas más grandes.
 
 **Hecho cuando:** ningún componente supera ~500 líneas y el flujo de carga de un ticket de muchas líneas se comporta igual (mismo foco, mismos avisos, mismo aviso al salir).
 
+**Estado: hecho en código; falta probar a mano los flujos.** Las páginas tocadas renderizan en `next dev` sin errores, pero ningún clic se probó. El más grande que queda es `escaner-comprobante.tsx` (481). Diferencias con lo escrito arriba:
+- Eran ocho componentes arriba de 500, no tres: también `gastos-view`, `configuracion-ia-dialog`, `reportes-view`, `chat-ia-view` y `linea-gasto-fila`.
+- Formulario de gasto (1216 → 469): `hooks/use-lineas-gasto.ts` (el reducer, más la hormiga heredada, que es la única escritura sobre las líneas que no sale de un gesto), `use-referencias-precio.ts` y `use-aviso-salida.ts`; los componentes `ComercioDelGasto` (envuelve a `SelectorComercio` con el genérico y la edición del comercio), `ItemsDelGasto`, `PanelCaptura`, `PieGasto` y `encabezados-gasto.tsx` (bandeja y revisión, con `destinoSiguiente`). `motivoNoGuardable`, `lineaDeCatalogo` y `claveIdsDeCatalogo` pasaron a `lib/lineas-gasto.ts`. El reducer es puro: el id provisorio y la clave con `Date.now()` llegan resueltos en la acción. No se le agregaron tests: ninguna de sus operaciones es aritmética que pueda guardar algo mal sin que se vea.
+- `DialogosItem` (`dialogos-item.tsx`) reemplaza los seis `useState` que coordinaban el alta o la edición de un ítem con el desvío a "categoría faltante", y lo usan el formulario y la pestaña Ítems de /catalogos. Lo maneja un `pedido` (`nuevo` / `paraLinea` / `editar`).
+- La columna "Tipo" de la línea pasó a `MarcasDeLinea` (`linea-gasto-fila` 588 → 470).
+- /catalogos: `CategoriasTab`, `ItemsTab`, `ComerciosTab` y `ProveedoresTab` (`catalogo-*.tsx`). Las listas siguen copiadas a estado en la vista: eso es del paso 7. Las cuatro pestañas quedan montadas y se ocultan con `hidden`, así que la búsqueda y la página de cada una se conservan al cambiar de pestaña, igual que antes cuando ese estado vivía en la vista. `usePaginacion` + `PiePaginacion` (`paginacion.tsx`) lo comparten también con /gastos, que tenía una copia.
+- /estado-cuenta (878 → 400): `SubidaEstadoCuenta`, que ahora es dueña del check de IA y del proveedor; `PausaPorBandeja` y `AvisoBorrador`; y `revision-estado-cuenta.tsx`, con los grupos, la fila, el badge de cuota de compra y la barra de totales.
+- /gastos (771 → 283): `BarraFiltrosGastos` junto con `filtrarGastos` (puro) y `TablaGastos`. Los filtros pasaron a ser un solo objeto de estado.
+- `configuracion-ia-dialog` → más `configuracion-ia-proveedor.tsx` (la ficha de cada proveedor) y `limites-proveedor-ia.tsx`. `reportes-view` → más `filtros-reporte.tsx` y `secciones-reporte.tsx`. `chat-ia-view` → más `lista-conversaciones.tsx`.
+
 ---
 
 ## Paso 7 — Una sola estrategia de sincronización cliente/servidor
@@ -155,6 +195,20 @@ Hoy conviven dos:
 **Qué hacer:** adoptar `router.refresh()` como default (el servidor es la verdad, y las acciones ya revalidan). Mantener el parche local sólo donde la latencia se nota (por ejemplo, una categoría recién creada que hay que poder elegir en el mismo formulario), y documentar esas excepciones.
 
 **Hecho cuando:** ninguna vista copia una lista del servidor a estado local salvo las excepciones escritas.
+
+**Estado: hecho en código; falta probar a mano los flujos.** La estrategia que quedó no es `router.refresh()` sino algo más directo. Una server action que llama a `revalidatePath` sobre la página en la que está el usuario re-renderiza esa ruta **en la misma respuesta**, y el cliente aplica las props nuevas sin otro pedido (`node_modules/next/dist/docs/01-app/02-guides/server-actions.md`, "A single response carries data and UI"). Así que la regla es: **la action revalida la página que muestra el dato, y la vista lee sus props**. Ni copia en `useState` ni `router.refresh()`, que era un segundo render completo del servidor (en `/gastos`, volver a leer todos los gastos).
+- `/catalogos` lee las props. Se fueron los setters de las cuatro pestañas y los parches de `ordenarPorNombre`. También se fueron los callbacks que sólo existían para parchear: `onCombinado`/`onDescartado` de `ItemsSimilaresDialog`, el `absorbidoId` de `FusionarComerciosDialog` y lo que devolvía `combinarItemsCatalogo` (el ítem y los pares descartados, que ahora no devuelve nada). Los callbacks de `NuevaCategoriaDialog`, `EmisorDialog`, `ProveedorCfeDialog` y `DialogosItem` pasaron a ser opcionales.
+  - Al hacerlos opcionales apareció una trampa: `onEditada?.(desenvolver(await editarCategoria(...)))` **no llama a la action** si no se pasa `onEditada`, porque `f?.(args)` no evalúa los argumentos cuando `f` no existe. Pasaba en tres lugares (crear y editar categoría, editar comercio). Ahora la action se llama antes y el resultado va al callback.
+- Se sacaron los once `router.refresh()` de `/gastos` (borrar, combinar, marcar revisados), de `/gastos-fijos` y de las cuotas en `/gastos/[id]`. En todos los casos la action ya revalidaba esa página (`revalidarGastos(gastoId)` cubre la ficha). Los del chat quedan: esa sección puede desaparecer.
+- Los interruptores de `/ajustes` (proveedor activo, limitador, bandeja, WhatsApp) usaban una copia más una reversión manual si fallaba. Pasaron a `useOptimistic` sobre las props: el valor nuevo se ve mientras dura la transición, y después vale lo que diga el servidor, así que un error vuelve solo al valor guardado.
+
+Excepciones escritas:
+- **Categorías del formulario de gasto** (`conCategoriasCreadas`, `nuevo-gasto-form.tsx`): las props más las creadas en el mismo formulario. Una categoría nueva tiene que poder elegirse en el acto, y al editar un gasto `revalidarCatalogos` no incluye `/gastos/[id]/editar`. El estado guarda sólo las creadas acá, no una copia de la lista.
+- **`borrador` de `/estado-cuenta`**: es el estado del flujo de importación. Lo mueven las lecturas del PDF (`analizarEstadoCuenta*`, `retomarBorradorEstadoCuenta`), que no revalidan, y el servidor sólo da el punto de partida.
+- **`reporte` de `/reportes`**: no es una copia, es el resultado de la consulta que el cliente hace con sus filtros. La prop es la primera respuesta.
+- **El chat** (`chat-ia-view.tsx`) se dejó como estaba.
+
+Los demás `useState(prop)` son borradores de formulario (umbrales, endpoints, campos de IA y de WhatsApp, el comercio de una línea, el plan de cuotas), valores previos para ajustar estado durante el render, o la apertura inicial de un panel.
 
 ---
 

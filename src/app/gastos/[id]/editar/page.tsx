@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listarCategorias } from "@/app/actions/catalogos";
+import { listarCategorias } from "@/app/actions/categorias";
 import { obtenerGasto } from "@/app/actions/gastos";
 import { NuevoGastoForm } from "@/components/nuevo-gasto-form";
 import { PageContainer } from "@/components/page-container";
@@ -71,7 +71,7 @@ export default async function EditarGastoPage({
       </div>
 
       <NuevoGastoForm
-        categoriasIniciales={categorias}
+        categorias={categorias}
         gastoInicial={gasto}
         revision={revision}
       />

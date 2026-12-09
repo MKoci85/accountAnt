@@ -1,7 +1,8 @@
 import type { ORIGENES_ERROR_RECEPCION } from "@/db/schema";
-import type { DatosQR } from "@/lib/cfe";
+import type { DatosQR } from "@/lib/cfe/qr";
 import { normalizarTextoComparable } from "@/lib/duplicados";
 import { aISO } from "@/lib/formato";
+import { diasEntre } from "@/lib/fechas";
 
 /** Un ítem tal como vino del comprobante, antes de buscarlo en el catálogo. */
 export type ItemEntrante = {
@@ -131,11 +132,6 @@ export function motivoDeRevision(comprobante: {
     return "Es un importe alto: hay que confirmar si se pagó en cuotas.";
   }
   return null;
-}
-
-function diasEntre(fechaA: string, fechaB: string): number {
-  const ms = Date.parse(`${fechaA}T12:00:00Z`) - Date.parse(`${fechaB}T12:00:00Z`);
-  return Math.abs(Math.round(ms / 86_400_000));
 }
 
 export type ConflictoBandeja = {

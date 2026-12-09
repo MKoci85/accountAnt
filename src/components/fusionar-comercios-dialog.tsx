@@ -8,11 +8,9 @@ import {
   CampoFormulario,
 } from "@/components/dialog-formulario";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
-import { combinarEmisores } from "@/app/actions/catalogos";
+import { combinarEmisores } from "@/app/actions/emisores";
 import { comercioAConservar, problemaParaFusionar } from "@/lib/emisores";
-import type { emisores } from "@/db/schema";
-
-type Emisor = typeof emisores.$inferSelect;
+import type { Emisor } from "@/db/tipos";
 
 /**
  * Fusiona un comercio con otro que es el mismo: elegís el otro y cuál de los
@@ -27,7 +25,7 @@ export function FusionarComerciosDialog({
   emisor: Emisor;
   emisores: Emisor[];
   onCerrar: () => void;
-  onFusionado: (resultado: { emisor: Emisor; absorbidoId: number; gastosMovidos: number }) => void;
+  onFusionado: (resultado: { emisor: Emisor; gastosMovidos: number }) => void;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [otro, setOtro] = useState<Emisor | null>(null);
@@ -72,7 +70,7 @@ export function FusionarComerciosDialog({
             conservarId: conservar.id,
             absorberIds: [absorbido.id],
           }));
-          onFusionado({ ...r, absorbidoId: absorbido.id });
+          onFusionado(r);
         })
       }
     >

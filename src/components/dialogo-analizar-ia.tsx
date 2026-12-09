@@ -23,8 +23,8 @@ import {
   destinosParaReporte,
   prepararReporteParaChat,
   type DestinoPosible,
-} from "@/app/actions/chat-ia";
-import type { FiltrosReporte } from "@/app/actions/reportes";
+} from "@/app/actions/adjuntos-chat";
+import type { FiltrosReporte } from "@/db/tipos";
 import type { ProveedorDisponibleIA } from "@/app/actions/configuracion";
 import type { ProveedorIA } from "@/lib/proveedores-ia";
 import { formatearFechaLarga } from "@/lib/formato";

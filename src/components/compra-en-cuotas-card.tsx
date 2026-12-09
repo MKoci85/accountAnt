@@ -3,7 +3,6 @@
 import { desenvolver } from "@/lib/resultado";
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,8 +19,8 @@ import {
   pagarCuota,
   quitarCompraEnCuotas,
 } from "@/app/actions/compras-cuotas";
-import type { GastoDetalle } from "@/app/actions/gastos";
-import { formatearFechaCorta, formatearMonto, hoyISO, parsearMonto } from "@/lib/formato";
+import { formatearFechaCorta, formatearMonto, hoyISO, parsearMonto, redondearCentavos } from "@/lib/formato";
+import type { GastoDetalle } from "@/db/tipos";
 
 type Compra = NonNullable<GastoDetalle["compraEnCuotas"]>;
 type CuotaDelPlan = Compra["cuotas"][number];
@@ -39,7 +38,6 @@ export function CompraEnCuotasCard({
   totalGasto: number;
   compra: Compra | null;
 }) {
-  const router = useRouter();
   const [editando, setEditando] = useState(false);
   const [quitando, setQuitando] = useState(false);
   const [pagando, setPagando] = useState<CuotaDelPlan | null>(null);
@@ -53,7 +51,6 @@ export function CompraEnCuotasCard({
         ? `Listo. ${vinculadas === 1 ? "Se vinculó 1 cuota que ya estaba importada" : `Se vincularon ${vinculadas} cuotas que ya estaban importadas`}.`
         : null
     );
-    router.refresh();
   }
 
   if (!compra) {
@@ -68,7 +65,7 @@ export function CompraEnCuotasCard({
           onOpenChange={setEditando}
           titulo="Pagada en cuotas"
           descripcion="Una compra en cuotas no suma entera en su fecha: suma cada cuota en el mes en que la cobra el banco. Si ya importaste cuotas de esta compra desde un estado de cuenta, se vinculan solas."
-          inicial={{ total: Number(totalGasto.toFixed(2)) }}
+          inicial={{ total: redondearCentavos(totalGasto) }}
           etiquetaConfirmar="Guardar"
           onConfirmar={guardarPlan}
         />
@@ -187,6 +184,8 @@ export function CompraEnCuotasCard({
         open={quitando}
         onOpenChange={setQuitando}
         titulo="¿No fue en cuotas?"
+        etiqueta="Quitar las cuotas"
+        etiquetaPendiente="Quitando..."
         descripcion={
           pagadas.length
             ? `La compra vuelve a sumar entera en su fecha. Los gastos de las ${pagadas.length} cuotas ya cobradas quedan como gastos sueltos: si eran de esta compra, borralos para no contarla dos veces.`
@@ -194,7 +193,6 @@ export function CompraEnCuotasCard({
         }
         onConfirmar={async () => {
           desenvolver(await quitarCompraEnCuotas(gastoId));
-          router.refresh();
         }}
       />
 
@@ -206,7 +204,6 @@ export function CompraEnCuotasCard({
           onPagada={(texto) => {
             setPagando(null);
             setMensaje(texto);
-            router.refresh();
           }}
         />
       )}

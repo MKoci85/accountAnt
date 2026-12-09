@@ -3,34 +3,26 @@
 import { useState } from "react";
 import { Lock, Pencil, Trash2, Unlink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { BadgeLinea } from "@/components/badge-linea";
+import { MarcasDeLinea } from "@/components/marcas-linea-gasto";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { BuscadorItemLinea } from "@/components/buscador-item";
 import { ITEM_PAGO_TARJETA } from "@/lib/clasificacion-comercios";
 import {
+  ETIQUETA_SE_VENDE_POR,
   UNIDADES,
   normalizarUnidad,
-  etiquetaUnidad,
   type UnidadMedida,
 } from "@/lib/precios-referencia";
-import { formatearMonto } from "@/lib/formato";
+import { formatearMonto, redondearCentavos } from "@/lib/formato";
 import {
+  aUnidadDelItem,
   esLineaDeServicio,
   montoDeLinea,
   pesoDesdeTotal,
   type LineaGasto,
 } from "@/lib/lineas-gasto";
-import type { ItemCatalogoConCategoria } from "@/components/nuevo-item-dialog";
-import type { categorias } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
-
-const ETIQUETA_UNIDAD_CORTA: Record<UnidadMedida, string> = {
-  un: "unidad",
-  kg: "kilo (peso variable)",
-  L: "litro",
-};
+import type { Categoria, ItemCatalogoConCategoria } from "@/db/tipos";
 
 const ETIQUETA_CANTIDAD: Record<UnidadMedida, string> = {
   un: "Cantidad",
@@ -83,10 +75,11 @@ export function LineaGastoFila({
   const vieneDelTicket = linea.item.id <= 0;
   const puedeDesvincular =
     linea.origenTicket !== undefined && linea.item.id > 0;
+  const deCatalogo = !linea.sinCatalogo && linea.item.id > 0;
   const eligeUnidad =
-    !necesitaCatalogo &&
-    !esServicio &&
-    (!linea.sinCatalogo || linea.unidad !== "un");
+    !necesitaCatalogo && !esServicio && linea.sinCatalogo && linea.unidad !== "un";
+  const unidadDistintaDelItem =
+    deCatalogo && !esServicio && linea.unidad !== linea.item.unidad;
   const sinPeso = linea.esPesoDesconocido;
   const puedeNoSaberElPeso =
     linea.item.nombre !== ITEM_PAGO_TARJETA &&
@@ -124,7 +117,7 @@ export function LineaGastoFila({
     const total = sinPeso
       ? linea.precio
       : totalActual > 0
-        ? Number(totalActual.toFixed(2))
+        ? redondearCentavos(totalActual)
         : "";
     const precio = sinPeso ? (referencia ?? "") : linea.precio;
     setTotalPagado(total);
@@ -174,7 +167,11 @@ export function LineaGastoFila({
           {puedeDesvincular && (
             <button
               type="button"
-              title={`Desvincular del catálogo y volver a "${linea.origenTicket?.nombre}" (del ticket)`}
+              title={
+                linea.aliasRegistrado
+                  ? `Desvincular del catálogo, volver a "${linea.origenTicket?.nombre}" (del ticket) y dejar de reconocer ese nombre como "${linea.item.nombre}"`
+                  : `Desvincular del catálogo y volver a "${linea.origenTicket?.nombre}" (del ticket)`
+              }
               onClick={() => desvincularLinea(linea.key)}
               className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/60 hover:bg-accent hover:text-accent-foreground"
             >
@@ -237,9 +234,32 @@ export function LineaGastoFila({
         )}
         {!nombreEditable && (
           <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-            {[linea.item.marca, linea.item.tamano]
+            {[
+              linea.item.marca,
+              linea.item.tamano,
+              deCatalogo && linea.item.unidad !== "un"
+                ? `por ${linea.item.unidad}`
+                : null,
+            ]
               .filter(Boolean)
               .join(" · ")}
+          </div>
+        )}
+        {unidadDistintaDelItem && (
+          <div className="mt-0.5 text-[11px] text-muted-foreground">
+            Guardada por {ETIQUETA_SE_VENDE_POR[linea.unidad]}; el ítem se vende
+            por {ETIQUETA_SE_VENDE_POR[linea.item.unidad]} —{" "}
+            <button
+              type="button"
+              disabled={linea.bloqueada}
+              onClick={() => {
+                setTotalPagado(null);
+                actualizarLinea(linea.key, aUnidadDelItem(linea, linea.item.unidad));
+              }}
+              className="font-medium text-primary hover:underline"
+            >
+              pasarla
+            </button>
           </div>
         )}
         {linea.bloqueada ? (
@@ -274,7 +294,7 @@ export function LineaGastoFila({
               >
                 {UNIDADES.map((u) => (
                   <option key={u} value={u}>
-                    {ETIQUETA_UNIDAD_CORTA[u]}
+                    {ETIQUETA_SE_VENDE_POR[u]}
                   </option>
                 ))}
               </Select>
@@ -424,10 +444,10 @@ export function LineaGastoFila({
         referencia !== undefined && (
           <button
             type="button"
-            onClick={() => cambiarPrecio(Number(referencia.toFixed(2)))}
+            onClick={() => cambiarPrecio(redondearCentavos(referencia))}
             className="self-start text-[10.5px] text-primary hover:underline"
           >
-            usar {formatearMonto(Number(referencia.toFixed(2)))} (ref.)
+            usar {formatearMonto(redondearCentavos(referencia))} (ref.)
           </button>
         )}
       {sinPeso && !linea.bloqueada && (
@@ -444,139 +464,22 @@ export function LineaGastoFila({
         <span className="text-[10.5px] text-muted-foreground">
           ={" "}
           {formatearMonto(
-            Number((montoDeLinea(linea.precio) * linea.cantidad).toFixed(2))
+            redondearCentavos(montoDeLinea(linea.precio) * linea.cantidad)
           )}
         </span>
       )}
       </div>
-      <div className="flex flex-col items-start gap-1">
-        <button
-          type="button"
-          aria-pressed={linea.esHormiga}
-          disabled={linea.bloqueada}
-          onClick={() =>
-            actualizarLinea(linea.key, { esHormiga: !linea.esHormiga })
-          }
-        >
-          <BadgeLinea tipo="hormiga" activo={linea.esHormiga} />
-        </button>
-        {puedeNoSaberElPeso && (
-          <button
-            type="button"
-            aria-pressed={sinPeso}
-            disabled={linea.bloqueada}
-            title="El ticket no dice cuánto pesaba: se registra el gasto pero queda fuera de la comparación de precios"
-            onClick={() => {
-              setTotalPagado(null);
-              actualizarLinea(linea.key, {
-                esPesoDesconocido: !sinPeso,
-                cantidad: 1,
-                ...(sinPeso
-                  ? {}
-                  : {
-                      esSobreprecio: false,
-                      sobreprecioManual: true,
-                      esPrecioBase: false,
-                    }),
-              });
-            }}
-          >
-            <BadgeLinea
-              tipo="pesoDesconocido"
-              activo={sinPeso}
-              etiquetaInactiva="¿No sabés el peso?"
-            />
-          </button>
-        )}
-        {!sinPeso &&
-          !linea.esOferta &&
-          linea.item.nombre !== ITEM_PAGO_TARJETA &&
-          linea.item.id > 0 && (() => {
-            const caro = sobreprecioDeLinea(linea);
-            return (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={caro}
-                  disabled={linea.bloqueada}
-                  onClick={() =>
-                    actualizarLinea(linea.key, {
-                      esSobreprecio: !caro,
-                      sobreprecioManual: true,
-                      esPrecioBase: false,
-                    })
-                  }
-                >
-                  <BadgeLinea tipo="sobreprecio" activo={caro} />
-                </button>
-              </>
-            );
-          })()}
-        {!sinPeso &&
-          linea.item.nombre !== ITEM_PAGO_TARJETA &&
-          linea.item.id > 0 &&
-          (() => {
-            const sugerida = ofertaSugeridaDeLinea(linea);
-            const ofreceOferta =
-              linea.esOferta ||
-              sugerida ||
-              (esEdicion && !sobreprecioDeLinea(linea));
-            return (
-              <>
-                {ofreceOferta && (
-                <button
-                  type="button"
-                  aria-pressed={linea.esOferta}
-                  disabled={linea.bloqueada}
-                  title="Una oferta o promoción no queda como precio de referencia: sin esto, las compras siguientes a precio normal se marcarían como sobreprecio"
-                  onClick={() =>
-                    actualizarLinea(linea.key, { esOferta: !linea.esOferta })
-                  }
-                >
-                  <BadgeLinea
-                    tipo="oferta"
-                    activo={linea.esOferta}
-                    etiquetaInactiva={
-                      sugerida ? "¿Está en oferta?" : "Marcar oferta"
-                    }
-                  />
-                </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => abrirHistorial(linea)}
-                  className="text-left text-[10.5px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
-                >
-                  {referencia === undefined
-                    ? "Ver historial de precios"
-                    : `ref. ${formatearMonto(Number(referencia.toFixed(2)))} ${etiquetaUnidad(linea.unidad)}`}
-                </button>
-              </>
-            );
-          })()}
-        {!sinPeso &&
-          !linea.esOferta &&
-          (sobreprecioDeLinea(linea) || linea.esPrecioBase) && (
-          <button
-            type="button"
-            aria-pressed={linea.esPrecioBase}
-            disabled={linea.bloqueada}
-            onClick={() =>
-              actualizarLinea(linea.key, {
-                esPrecioBase: !linea.esPrecioBase,
-                esSobreprecio: linea.esPrecioBase,
-                sobreprecioManual: linea.esPrecioBase,
-              })
-            }
-          >
-            <BadgeLinea
-              tipo="precioBase"
-              activo={linea.esPrecioBase}
-              etiquetaInactiva="¿Subió de precio?"
-            />
-          </button>
-        )}
-      </div>
+      <MarcasDeLinea
+        linea={linea}
+        actualizar={(cambios) => actualizarLinea(linea.key, cambios)}
+        caro={sobreprecioDeLinea(linea)}
+        ofertaSugerida={ofertaSugeridaDeLinea(linea)}
+        referencia={referencia}
+        esEdicion={esEdicion}
+        puedeNoSaberElPeso={puedeNoSaberElPeso}
+        alCambiarSinPeso={() => setTotalPagado(null)}
+        abrirHistorial={() => abrirHistorial(linea)}
+      />
       <button
         type="button"
         aria-label="Quitar ítem del gasto"

@@ -56,15 +56,16 @@ export function CompraEnCuotasDialog({
   const { error, setError, isPending, enviar } = useEnvioDialog(
     "No se pudo guardar la compra en cuotas"
   );
+  const [estabaAbierto, setEstabaAbierto] = useState(open);
 
-  function handleOpenChange(next: boolean) {
-    if (next) {
+  if (open !== estabaAbierto) {
+    setEstabaAbierto(open);
+    if (open) {
       setTotal(textoInicial(inicial.total));
       setCantidad(textoInicial(inicial.cantidad));
       setInteres(textoInicial(inicial.interesPct ?? 0));
       setError(null);
     }
-    onOpenChange(next);
   }
 
   const montoTotal = parsearMonto(total);
@@ -82,7 +83,7 @@ export function CompraEnCuotasDialog({
   const ultimaDistinta = plan.length > 1 && plan[plan.length - 1] !== plan[0];
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>

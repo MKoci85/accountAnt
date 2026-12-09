@@ -5,12 +5,14 @@ import { useRef, useState } from "react";
 import { AlertTriangle, Camera, ImageUp, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
-import { interpretarTicket, type ResultadoTicketIA } from "@/app/actions/cfe";
+import { interpretarTicket } from "@/app/actions/cfe";
 import type { ProveedorIA } from "@/lib/proveedores-ia";
 import { EsperandoIA, BloqueoIA } from "@/components/esperando-ia";
 import { capturarVideo, prepararImagen, type ImagenParaIA } from "@/lib/subidas";
 import { VistaCamara } from "@/components/vista-camara";
 import { useCamara } from "@/hooks/use-camara";
+import { mensajeDe } from "@/lib/resultado";
+import type { ResultadoTicketIA } from "@/lib/cfe-server";
 
 export function LectorTicketIA({
   proveedoresIA,
@@ -56,7 +58,7 @@ export function LectorTicketIA({
       setAviso(r.aviso ?? null);
       onResuelto(r.ticket);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo leer la foto");
+      setError(mensajeDe(err, "No se pudo leer la foto"));
     } finally {
       setAnalizando(false);
     }

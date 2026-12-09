@@ -42,9 +42,11 @@ import {
   leerRpdEfectivo,
   leerTpmEfectivo,
   leerUrlIA,
+  validarUrl,
   type Ajuste,
   type ValorAjuste,
 } from "@/lib/config-server";
+import { revalidarBandeja } from "@/lib/revalidacion";
 
 export async function obtenerProveedorIA(): Promise<ProveedorIA> {
   return leerProveedorIA();
@@ -160,7 +162,6 @@ export async function obtenerAjustesBandeja(): Promise<AjustesBandeja> {
   return leerAjustesBandeja();
 }
 
-/** Revalida el layout entero: el aviso de bandeja depende del bloqueo y vive en todas las pantallas. */
 export const guardarAjusteBandeja = accion(async (
   ajuste: keyof AjustesBandeja,
   activo: boolean,
@@ -169,7 +170,7 @@ export const guardarAjusteBandeja = accion(async (
     throw new Error("Ajuste de bandeja desconocido");
   }
   await escribirAjusteBandeja(ajuste, activo);
-  revalidatePath("/", "layout");
+  revalidarBandeja();
 });
 
 export async function obtenerLimitadorIA(): Promise<boolean> {
@@ -297,7 +298,8 @@ export async function obtenerConfigAvanzada(): Promise<ConfigAvanzada> {
 
 /**
  * Guarda un ajuste de `AJUSTES`, validando el valor según el tipo de su
- * default: un número tiene que ser positivo y un texto no puede estar vacío.
+ * default: un número tiene que ser positivo y un texto (todos son URL) tiene
+ * que ser una URL `http:`/`https:`.
  */
 export const guardarAjuste = accion(async (ajuste: Ajuste, valor: number | string) => {
   if (!esAjuste(ajuste)) throw new Error("Ajuste desconocido");
@@ -311,6 +313,7 @@ export const guardarAjuste = accion(async (ajuste: Ajuste, valor: number | strin
   } else {
     const limpio = typeof valor === "string" ? valor.trim() : "";
     if (!limpio) throw new Error(`${nombre} no puede estar vacío`);
+    validarUrl(limpio, nombre);
     await escribirAjuste(ajuste, limpio);
   }
 

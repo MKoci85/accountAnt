@@ -10,8 +10,42 @@ import {
   parsearEstadoCuenta,
   parsearMonto,
   separarDescuentos,
+  mismoEstadoCuenta,
+  type MovimientoEstadoCuenta,
 } from "@/lib/estado-cuenta";
 import type { FilaPdf, FragmentoPdf } from "@/lib/pdf";
+
+describe("mismoEstadoCuenta", () => {
+  const mov = (fecha: string, descripcion: string, monto: number): MovimientoEstadoCuenta => ({
+    fecha,
+    descripcion,
+    monto,
+    moneda: "UYU",
+  });
+  const noviembre = [
+    mov("2026-08-22", "TIENDA WEB CUOTA 03/04", 6603.77),
+    mov("2026-10-14", "ROPA", 799),
+    mov("2026-10-16", "COMBUSTIBLE", 2715),
+    mov("2026-10-22", "PEAJE", 167),
+    mov("2026-10-22", "PEAJE", 167),
+    mov("2026-11-01", "DEVOLUCION IVA", -120),
+  ];
+
+  it("reconoce el mismo resumen en otro PDF aunque corte distinto las descripciones", () => {
+    const otroPdf = noviembre.map((m) => ({ ...m, descripcion: m.descripcion.slice(0, 6) }));
+    expect(mismoEstadoCuenta(noviembre, otroPdf)).toBe(true);
+  });
+
+  it("no confunde dos resúmenes consecutivos que comparten la cuota de una compra", () => {
+    const diciembre = [
+      mov("2026-08-22", "TIENDA WEB CUOTA 04/04", 6603.77),
+      mov("2026-11-14", "ROPA", 799),
+      mov("2026-11-22", "PEAJE", 167),
+      mov("2026-11-22", "PEAJE", 167),
+    ];
+    expect(mismoEstadoCuenta(noviembre, diciembre)).toBe(false);
+  });
+});
 
 let y = 800;
 

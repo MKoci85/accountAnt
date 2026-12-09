@@ -1,4 +1,5 @@
 import type { FilaPdf, FragmentoPdf } from "./pdf";
+import { redondearCentavos } from "@/lib/formato";
 
 export type MovimientoEstadoCuenta = {
   fecha: string;
@@ -66,7 +67,7 @@ export function cuotasRestantes(
   const cantidad = Math.max(cuota.total - cuota.numero, 0);
   return {
     cantidad,
-    pesos: montoPesos === null ? null : Number((cantidad * montoPesos).toFixed(2)),
+    pesos: montoPesos === null ? null : redondearCentavos(cantidad * montoPesos),
   };
 }
 
@@ -390,6 +391,55 @@ export function separarDescuentos(movimientos: MovimientoEstadoCuenta[]): {
   };
 }
 
+function claveDeCompra(m: MovimientoEstadoCuenta): string {
+  const cuota = cuotaDe(m.descripcion);
+  return [
+    m.fechaCompra ?? m.fecha,
+    m.moneda,
+    m.monto.toFixed(2),
+    cuota ? `${cuota.numero}/${cuota.total}` : "",
+  ].join("|");
+}
+
+/**
+ * Si dos lecturas son el mismo estado de cuenta, aunque vengan de PDF
+ * distintos (el que llega por mail y el impreso desde la web del banco tienen
+ * otro hash). Pasó: el mismo resumen subido dos veces se tomó como otro, y
+ * como un gasto ya ligado a un estado no se coteja contra los demás, todas sus
+ * líneas salieron como faltantes y se importaron de nuevo.
+ *
+ * Compara las compras por fecha impresa, moneda, importe y número de cuota —
+ * no por descripción, que cada formato corta distinto — y alcanza con que
+ * coincida el 80% de las del más corto (como mínimo 3): dos lecturas del mismo
+ * PDF pueden diferir en alguna línea. Dos resúmenes consecutivos casi no
+ * comparten compras: las cuotas repiten fecha e importe, pero no el número.
+ */
+export function mismoEstadoCuenta(
+  a: MovimientoEstadoCuenta[],
+  b: MovimientoEstadoCuenta[]
+): boolean {
+  const comprasA = separarDescuentos(a).compras;
+  const comprasB = separarDescuentos(b).compras;
+  const menor = Math.min(comprasA.length, comprasB.length);
+  if (menor < 3) return false;
+
+  const pendientes = new Map<string, number>();
+  for (const m of comprasA) {
+    const clave = claveDeCompra(m);
+    pendientes.set(clave, (pendientes.get(clave) ?? 0) + 1);
+  }
+  let comunes = 0;
+  for (const m of comprasB) {
+    const clave = claveDeCompra(m);
+    const quedan = pendientes.get(clave) ?? 0;
+    if (quedan > 0) {
+      pendientes.set(clave, quedan - 1);
+      comunes += 1;
+    }
+  }
+  return comunes >= 3 && comunes >= menor * 0.8;
+}
+
 export type LineaParaRegistro = {
   indice: number;
   fecha: string;
@@ -437,7 +487,7 @@ export function movimientosDelRegistro(
       descripcion: l.descripcion,
       monto: l.montoOriginal,
       moneda: l.moneda,
-      montoPesos: l.montoPesos === null ? null : Number(l.montoPesos.toFixed(2)),
+      montoPesos: l.montoPesos === null ? null : redondearCentavos(l.montoPesos),
       cuotaNumero: cuota?.numero ?? null,
       cuotasTotal: cuota?.total ?? null,
     };

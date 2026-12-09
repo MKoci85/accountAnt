@@ -14,7 +14,7 @@ import {
   etiquetaUnidad,
   normalizarUnidad,
 } from "@/lib/precios-referencia";
-import { formatearMonto, formatearFechaLarga } from "@/lib/formato";
+import { formatearMonto, formatearFechaLarga, redondearCentavos } from "@/lib/formato";
 import { cuotasRestantes } from "@/lib/estado-cuenta";
 
 export const dynamic = "force-dynamic";
@@ -217,14 +217,14 @@ export default async function DetalleGastoPage({
                     )}
                   </div>
                   <div className="text-[13.5px] font-medium">
-                    {formatearMonto(Number(item.precio.toFixed(2)), {
+                    {formatearMonto(redondearCentavos(item.precio), {
                       decimales: normalizarUnidad(item.unidad) === "un" ? undefined : 2,
                     })}
                     {normalizarUnidad(item.unidad) !== "un" && (
                       <span className="block text-[10.5px] font-normal text-muted-foreground">
                         {etiquetaUnidad(normalizarUnidad(item.unidad))} ={" "}
                         {formatearMonto(
-                          Number((item.precio * item.cantidad).toFixed(2)),
+                          redondearCentavos(item.precio * item.cantidad),
                           { decimales: 2 }
                         )}
                       </span>

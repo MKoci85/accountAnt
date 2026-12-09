@@ -1,8 +1,7 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Archive,
   ArchiveRestore,
@@ -23,9 +22,7 @@ import {
   type GastoFijoConEstado,
 } from "@/app/actions/gastos-fijos";
 import { formatearFechaCorta, formatearMonto } from "@/lib/formato";
-import type { categorias } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
+import type { Categoria } from "@/db/tipos";
 
 function agruparPorCategoria(plantillas: GastoFijoConEstado[]) {
   const grupos = new Map<string, GastoFijoConEstado[]>();
@@ -55,7 +52,6 @@ export function GastosFijosView({
   plantillas: GastoFijoConEstado[];
   categorias: Categoria[];
 }) {
-  const router = useRouter();
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [formularioOpen, setFormularioOpen] = useState(false);
   const [editando, setEditando] = useState<GastoFijoConEstado | null>(null);
@@ -86,7 +82,7 @@ export function GastosFijosView({
     try {
       desenvolver(await cambiarActivoGastoFijo(plantilla.id, !plantilla.activo));
     } catch (e) {
-      setMensaje(e instanceof Error ? e.message : "No se pudo archivar");
+      setMensaje(mensajeDe(e, "No se pudo archivar"));
       return;
     }
     setMensaje(
@@ -94,7 +90,6 @@ export function GastosFijosView({
         ? `${plantilla.nombre} quedó archivado`
         : `${plantilla.nombre} volvió a la grilla`
     );
-    router.refresh();
   }
 
   function tarjeta(plantilla: GastoFijoConEstado) {
@@ -258,7 +253,6 @@ export function GastosFijosView({
         plantillaExistente={editando}
         onGuardado={() => {
           setMensaje(null);
-          router.refresh();
         }}
       />
 
@@ -272,7 +266,6 @@ export function GastosFijosView({
           plantilla={pagando}
           onPagado={(texto) => {
             setMensaje(texto);
-            router.refresh();
           }}
         />
       )}
@@ -288,7 +281,6 @@ export function GastosFijosView({
           if (!borrando) return;
           desenvolver(await borrarGastoFijo(borrando.id));
           setMensaje(`${borrando.nombre} se borró`);
-          router.refresh();
         }}
       />
     </div>

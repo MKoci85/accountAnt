@@ -1,13 +1,14 @@
 /**
  * Lectura de un comprobante recibido y decisión de adónde va: a la bandeja o
- * directo a gasto. Sin "use server": recibe un Buffer, y todo lo que exporta un
- * módulo "use server" queda invocable desde el navegador. Lo llaman las
- * acciones de `actions/entrantes.ts` y el webhook.
+ * directo a gasto. Lo llaman las acciones de `actions/entrantes.ts` y el
+ * webhook; el almacenamiento de la bandeja está en `entrantes-server.ts`.
  */
+import "server-only";
+
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { categorias, emisores, gastos, gastosEntrantes } from "@/db/schema";
-import { montoDesdeQR, parsearQR } from "@/lib/cfe";
+import { montoDesdeQR, parsearQR } from "@/lib/cfe/qr";
 import { leerAjuste, leerAjustesBandeja } from "@/lib/config-server";
 import { esFechaISOValida } from "@/lib/formato";
 import {
@@ -28,16 +29,16 @@ import {
   montoDeLinea,
   normalizarLineasDeServicio,
 } from "@/lib/lineas-gasto";
+import { interpretarLinkCfeConIA } from "@/lib/ia-server";
+import type { Entrante, ItemTicket } from "@/db/tipos";
+import { mensajeDe } from "@/lib/resultado";
 import {
   consultarCFE,
   interpretarTicket,
   resolverItemContraCatalogo,
-  type ItemTicket,
-} from "@/app/actions/cfe";
-import { guardarGasto, obtenerHormigaHeredada } from "@/app/actions/gastos";
-import { interpretarLinkCfeConIA } from "@/app/actions/ia";
+} from "@/lib/cfe-server";
+import { guardarGasto, obtenerHormigaHeredada } from "@/lib/gastos-server";
 
-type Entrante = typeof gastosEntrantes.$inferSelect;
 type CanalEntrante = Entrante["canal"];
 type Lectura = Pick<
   Entrante,
@@ -102,7 +103,7 @@ async function leerDesdeQR(
   const r = await consultarCFE(qrTexto).catch(
     (e): Awaited<ReturnType<typeof consultarCFE>> => ({
       ok: false,
-      error: e instanceof Error ? e.message : "error desconocido",
+      error: mensajeDe(e, "error desconocido"),
     })
   );
   if (!r.ok) {
@@ -170,7 +171,7 @@ async function completarItemsConIA(
     ...(await imagenParaIA(imagen)),
   }).catch((e): Awaited<ReturnType<typeof interpretarTicket>> => ({
     ok: false,
-    error: e instanceof Error ? e.message : "error desconocido",
+    error: mensajeDe(e, "error desconocido"),
   }));
   if (ticket.aviso) fallas.push({ paso: "Ítems leídos con IA", detalle: ticket.aviso });
   if (!ticket.ok || !ticket.ticket?.items.length) {
@@ -205,7 +206,7 @@ async function leerImagen(imagen: Buffer, fallas: FallaRecepcion[]): Promise<Lec
   const qr = await buscarQREnImagen(imagen).catch((e) => {
     fallas.push({
       paso: "Búsqueda del QR en la foto",
-      detalle: e instanceof Error ? e.message : "error desconocido",
+      detalle: mensajeDe(e, "error desconocido"),
     });
     return null;
   });
@@ -216,7 +217,7 @@ async function leerImagen(imagen: Buffer, fallas: FallaRecepcion[]): Promise<Lec
   const link = await interpretarLinkCfeConIA(fuente).catch(
     (e): Awaited<ReturnType<typeof interpretarLinkCfeConIA>> => ({
       ok: false,
-      error: e instanceof Error ? e.message : "error desconocido",
+      error: mensajeDe(e, "error desconocido"),
     })
   );
   if (!link.ok) {
@@ -234,7 +235,7 @@ async function leerImagen(imagen: Buffer, fallas: FallaRecepcion[]): Promise<Lec
   const ticket = await interpretarTicket(fuente).catch(
     (e): Awaited<ReturnType<typeof interpretarTicket>> => ({
       ok: false,
-      error: e instanceof Error ? e.message : "error desconocido",
+      error: mensajeDe(e, "error desconocido"),
     })
   );
   if (ticket.aviso) fallas.push({ paso: "Ticket leído con IA", detalle: ticket.aviso });
@@ -252,6 +253,7 @@ async function leerImagen(imagen: Buffer, fallas: FallaRecepcion[]): Promise<Lec
     lectura: "ticket",
     comercio: ticket.ticket.comercio || null,
     fecha: esFechaISOValida(ticket.ticket.fecha) ? ticket.ticket.fecha : null,
+    total: ticket.ticket.total,
     itemsJson: itemsCrudos(ticket.ticket.items),
     aviso: unirAvisos(
       ticket.aviso,
@@ -389,6 +391,7 @@ async function guardarSiNoHayNadaQueRevisar(
       cantidad: l.cantidad,
       unidad: l.unidad,
       precio: montoDeLinea(l.precio),
+      esPesoDesconocido: l.esPesoDesconocido,
       esHormiga: hormigas.has(l.item.id),
     })),
   });
@@ -423,7 +426,7 @@ export async function recibirImagen(
   } catch (e) {
     fallas.push({
       paso: "Recepción",
-      detalle: e instanceof Error ? e.message : "error desconocido",
+      detalle: mensajeDe(e, "error desconocido"),
     });
     throw e;
   } finally {
@@ -448,7 +451,7 @@ async function recibirLeyendo(
   ) {
     const intento = await guardarSiNoHayNadaQueRevisar(lectura).catch(
       (e): { guardado: false; motivo: string } => {
-        const motivo = e instanceof Error ? e.message : "No se pudo guardar solo.";
+        const motivo = mensajeDe(e, "No se pudo guardar solo.");
         fallas.push({ paso: "Guardado automático", detalle: motivo });
         return { guardado: false, motivo };
       }

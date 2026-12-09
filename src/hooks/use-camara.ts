@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { mensajeDe } from "@/lib/resultado";
 
 /**
  * Enciende la cámara trasera mientras esté activa y la apaga al desactivarla
@@ -52,7 +53,7 @@ export function useCamara(
       .catch((e) => {
         if (cancelado) return;
         setError(
-          e instanceof Error ? e.message : "No se pudo acceder a la cámara"
+          mensajeDe(e, "No se pudo acceder a la cámara")
         );
         setActiva(false);
       });

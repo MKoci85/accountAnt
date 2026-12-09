@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { emisores, gastosEntrantes } from "@/db/schema";
-import { parsearQR } from "@/lib/cfe";
+import { parsearQR } from "@/lib/cfe/qr";
 import { parsearItemsEntrante } from "@/lib/entrantes";
 import {
   borrarEntrante,
@@ -19,21 +19,12 @@ import {
   reprocesarEntrante,
   type ResultadoRecepcion,
 } from "@/lib/entrantes-recepcion";
-import { resolverItemContraCatalogo } from "@/app/actions/cfe";
-import { buscarEmisores } from "@/app/actions/catalogos";
-import { obtenerHormigaHeredada } from "@/app/actions/gastos";
-import type { LineaDesdeTicket } from "@/components/escaner-comprobante";
-
-type Entrante = typeof gastosEntrantes.$inferSelect;
-type Emisor = typeof emisores.$inferSelect;
-
-/**
- * La bandeja se ve desde el aviso del layout, y un comprobante puede haber
- * terminado como gasto: se revalida todo.
- */
-function revalidarBandeja() {
-  revalidatePath("/", "layout");
-}
+import { buscarEmisores } from "@/lib/catalogo-server";
+import { obtenerHormigaHeredada } from "@/lib/gastos-server";
+import type { Emisor, Entrante, LineaDesdeTicket } from "@/db/tipos";
+import { redondearCentavos } from "@/lib/formato";
+import { revalidarBandeja } from "@/lib/revalidacion";
+import { resolverItemContraCatalogo } from "@/lib/cfe-server";
 
 async function resolverItems(entrante: Entrante) {
   return Promise.all(
@@ -83,7 +74,7 @@ export async function listarEntrantes(): Promise<EntranteListado[]> {
         total:
           entrante.total ??
           (items.length
-            ? Number(items.reduce((acc, i) => acc + i.precio, 0).toFixed(2))
+            ? redondearCentavos(items.reduce((acc, i) => acc + i.precio, 0))
             : null),
         cantidadItems: items.length,
         sinReconocer: items.filter((i) => i.itemCatalogo === null).length,
@@ -200,6 +191,7 @@ export async function obtenerEntranteParaRevision(
       pesoTicket: item.pesoTicket,
       precioPorKiloTicket: item.precioPorKiloTicket,
       itemCatalogo: item.itemCatalogo,
+      aliasTicket: item.aliasTicket,
       categoriaSugerida: item.categoriaSugerida,
       bloqueada: item.itemCatalogo !== null,
       esHormiga:

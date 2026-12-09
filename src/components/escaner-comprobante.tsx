@@ -1,6 +1,6 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useRef, useState, useTransition } from "react";
 import jsQR from "jsqr";
 import { ScanLine, CheckCircle2, AlertTriangle, Lock, Camera, ImageUp } from "lucide-react";
@@ -8,38 +8,22 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { consultarCFE, type ResultadoConsultaCFE } from "@/app/actions/cfe";
+import { consultarCFE } from "@/app/actions/cfe";
 import { interpretarLinkCfeConIA } from "@/app/actions/ia";
 import { prepararImagen } from "@/lib/subidas";
 import { EsperandoIA } from "@/components/esperando-ia";
-import { guardarProveedorEmisor } from "@/app/actions/catalogos";
+import { guardarProveedorEmisor } from "@/app/actions/emisores";
+import { buscarProcesador } from "@/lib/procesadores";
 import {
-  PROCESADORES_CONOCIDOS,
-  buscarProcesador,
-  type FormatoProveedorCfe,
-} from "@/lib/procesadores";
+  CamposProveedorCfe,
+  datosProveedorCfe,
+  probarSinMapeoEfectivo,
+} from "@/components/campos-proveedor-cfe";
 import { formatearMonto } from "@/lib/formato";
 import { VistaCamara } from "@/components/vista-camara";
 import { useCamara } from "@/hooks/use-camara";
-import type { categorias, emisores } from "@/db/schema";
-import type { ItemCatalogoConCategoria } from "@/components/nuevo-item-dialog";
-
-type Emisor = typeof emisores.$inferSelect;
-type Categoria = typeof categorias.$inferSelect;
-
-export type LineaDesdeTicket = {
-  nombreTicket: string;
-  precio: number;
-  tamanoTicket: string | null;
-  unidadesTicket: number | null;
-  pesoTicket: number | null;
-  precioPorKiloTicket: number | null;
-  itemCatalogo: ItemCatalogoConCategoria | null;
-  categoriaSugerida: Categoria | null;
-  bloqueada: boolean;
-  /** Marca heredada de la última compra del ítem en ese comercio. */
-  esHormiga?: boolean;
-};
+import type { Emisor, LineaDesdeTicket } from "@/db/tipos";
+import type { ResultadoConsultaCFE } from "@/lib/cfe-server";
 
 export function EscanerComprobante({
   onResuelto,
@@ -60,24 +44,11 @@ export function EscanerComprobante({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const [procesadorElegido, setProcesadorElegido] = useState("");
-  const [nombreProcesador, setNombreProcesador] = useState("");
-  const [urlProcesador, setUrlProcesador] = useState("");
+  const [procesador, setProcesador] = useState(() => datosProveedorCfe());
   const [guardandoProcesador, startGuardadoProcesador] = useTransition();
-
-  const procesadorSeleccionado = buscarProcesador(procesadorElegido);
-
-  function handleElegirProcesador(id: string) {
-    setProcesadorElegido(id);
-    const conocido = buscarProcesador(id);
-    if (conocido) {
-      setNombreProcesador(conocido.nombre);
-      setUrlProcesador(conocido.urlEjemplo ?? "");
-    } else {
-      setNombreProcesador("");
-      setUrlProcesador("");
-    }
-  }
+  const procesadorElegido = buscarProcesador(procesador.formato);
+  const procesadorSinDetalle =
+    procesadorElegido?.soportado === false ? procesadorElegido : undefined;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const camara = useCamara((video) => {
@@ -136,6 +107,7 @@ export function EscanerComprobante({
         pesoTicket: item.pesoTicket,
         precioPorKiloTicket: item.precioPorKiloTicket,
         itemCatalogo: item.itemCatalogo,
+        aliasTicket: item.aliasTicket,
         categoriaSugerida: item.categoriaSugerida,
         bloqueada: item.itemCatalogo !== null,
       })),
@@ -154,7 +126,7 @@ export function EscanerComprobante({
         }
         aplicarResultado(r.resultado);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "No se pudo leer el QR");
+        setError(mensajeDe(e, "No se pudo leer el QR"));
       }
     });
   }
@@ -191,7 +163,7 @@ export function EscanerComprobante({
       consultar(code.data);
     } catch (err) {
       setErrorFoto(
-        err instanceof Error ? err.message : "No se pudo analizar la imagen"
+        mensajeDe(err, "No se pudo analizar la imagen")
       );
     } finally {
       setAnalizandoFoto(false);
@@ -218,7 +190,7 @@ export function EscanerComprobante({
       consultar(r.link);
     } catch (err) {
       setErrorFoto(
-        err instanceof Error ? err.message : "No se pudo leer el link de la foto"
+        mensajeDe(err, "No se pudo leer el link de la foto")
       );
     } finally {
       setLeyendoLink(false);
@@ -254,13 +226,16 @@ export function EscanerComprobante({
   }
 
   function handleGuardarProcesador() {
-    if (!resultado || !nombreProcesador.trim() || !urlProcesador.trim()) return;
+    if (!resultado || !procesador.nombre.trim() || !procesador.urlConsulta.trim()) {
+      return;
+    }
     startGuardadoProcesador(async () => {
       try {
         desenvolver(await guardarProveedorEmisor(resultado.emisor.id, {
-          nombre: nombreProcesador.trim(),
-          urlConsulta: urlProcesador.trim(),
-          formato: (procesadorElegido || "otro") as FormatoProveedorCfe,
+          nombre: procesador.nombre.trim(),
+          urlConsulta: procesador.urlConsulta.trim(),
+          formato: procesador.formato,
+          probarSinMapeo: probarSinMapeoEfectivo(procesador),
         }));
         const r = await consultarCFE(qrTexto.trim());
         if (!r.ok) {
@@ -270,7 +245,7 @@ export function EscanerComprobante({
         aplicarResultado(r.resultado);
       } catch (e) {
         setError(
-          e instanceof Error ? e.message : "No se pudo guardar el proveedor"
+          mensajeDe(e, "No se pudo guardar el proveedor")
         );
       }
     });
@@ -460,52 +435,28 @@ export function EscanerComprobante({
                 este comercio (ej. Scanntech), cargalo para traer el detalle de
                 ítems la próxima vez.
               </p>
-              <select
-                value={procesadorElegido}
-                onChange={(e) => handleElegirProcesador(e.target.value)}
-                className="h-8 rounded-md border border-input bg-background px-2 text-[13px]"
-              >
-                <option value="">Elegí el proveedor...</option>
-                {PROCESADORES_CONOCIDOS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre}
-                    {p.soportado ? "" : " (sin soporte automático)"}
-                  </option>
-                ))}
-                <option value="otro">Otro...</option>
-              </select>
+              <CamposProveedorCfe
+                datos={procesador}
+                onChange={setProcesador}
+                conPrecarga
+              />
 
-              {procesadorElegido === "otro" && (
-                <Input
-                  value={nombreProcesador}
-                  onChange={(e) => setNombreProcesador(e.target.value)}
-                  placeholder="Nombre del proveedor"
-                  className="h-8 text-[13px]"
-                />
-              )}
-
-              {procesadorSeleccionado && !procesadorSeleccionado.soportado && (
+              {procesadorSinDetalle && (
                 <p className="text-[12px] text-muted-foreground">
                   Todavía no se puede traer el detalle de ítems de{" "}
-                  {procesadorSeleccionado.nombre} automáticamente. Igual conviene
+                  {procesadorSinDetalle.nombre} automáticamente. Igual conviene
                   guardarlo: queda como referencia de por qué este comercio no
                   trae detalle.
                 </p>
               )}
 
-              <Input
-                value={urlProcesador}
-                onChange={(e) => setUrlProcesador(e.target.value)}
-                placeholder="URL de consulta (ej: https://efactura.scanntech.com/products.eticket.consultaQR/)"
-                className="h-8 text-[13px]"
-              />
               <Button
                 size="sm"
                 variant="outline"
                 onClick={handleGuardarProcesador}
                 disabled={
-                  !nombreProcesador.trim() ||
-                  !urlProcesador.trim() ||
+                  !procesador.nombre.trim() ||
+                  !procesador.urlConsulta.trim() ||
                   guardandoProcesador
                 }
               >

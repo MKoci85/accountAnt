@@ -13,13 +13,7 @@ import {
   type DatosPlan,
 } from "@/lib/compras-cuotas-server";
 import { esFechaISOValida } from "@/lib/formato";
-
-function revalidarCuotas(gastoId?: number) {
-  revalidatePath("/gastos");
-  revalidatePath("/");
-  revalidatePath("/reportes");
-  if (gastoId !== undefined) revalidatePath(`/gastos/${gastoId}`);
-}
+import { revalidarGastos } from "@/lib/revalidacion";
 
 /**
  * Marca un gasto como compra en cuotas, o cambia el plan de uno que ya lo es.
@@ -55,7 +49,7 @@ export const marcarCompraEnCuotas = accion(async (
     }
     return vincularCuotasImportadas(tx, crearPlan(tx, gastoId, datos));
   });
-  revalidarCuotas(gastoId);
+  revalidarGastos(gastoId);
   revalidatePath("/estado-cuenta", "layout");
   return { vinculadas };
 });
@@ -66,7 +60,7 @@ export const marcarCompraEnCuotas = accion(async (
  */
 export const quitarCompraEnCuotas = accion(async (gastoId: number) => {
   db.delete(comprasEnCuotas).where(eq(comprasEnCuotas.gastoId, gastoId)).run();
-  revalidarCuotas(gastoId);
+  revalidarGastos(gastoId);
 });
 
 /**
@@ -85,6 +79,6 @@ export const pagarCuota = accion(async (
     .from(comprasEnCuotas)
     .where(eq(comprasEnCuotas.id, r.compraId))
     .get();
-  revalidarCuotas(compra?.gastoId);
+  revalidarGastos(compra?.gastoId);
   return { gastoId: r.gastoId, interesAjustado: r.interesAjustado };
 });

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { cotizaciones } from "@/db/schema";
 import { leerAjuste } from "@/lib/config-server";
+import { sumarDias } from "@/lib/fechas";
 
 const MONEDA_USD = 2222;
 
@@ -10,12 +11,6 @@ export type Cotizacion = {
   compra: number;
   venta: number;
 };
-
-function restarDias(fechaISO: string, dias: number): string {
-  const d = new Date(`${fechaISO}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - dias);
-  return d.toISOString().slice(0, 10);
-}
 
 function construirSobre(desde: string, hasta: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -69,7 +64,7 @@ function parsearRespuesta(xml: string): Cotizacion[] {
 export async function obtenerCotizacionUSD(
   fecha: string
 ): Promise<Cotizacion | null> {
-  const desde = restarDias(fecha, await leerAjuste("bcuDiasHaciaAtras"));
+  const desde = sumarDias(fecha, -(await leerAjuste("bcuDiasHaciaAtras")));
 
   let respuesta: Response;
   try {

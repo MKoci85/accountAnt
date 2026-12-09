@@ -1,5 +1,6 @@
 import { obtenerReporte } from "@/app/actions/reportes";
-import { listarCategorias, listarEmisores } from "@/app/actions/catalogos";
+import { listarCategorias } from "@/app/actions/categorias";
+import { listarEmisores } from "@/app/actions/emisores";
 import { obtenerProveedoresDisponiblesIA } from "@/app/actions/configuracion";
 import { ReportesView } from "@/components/reportes-view";
 import { PageContainer } from "@/components/page-container";

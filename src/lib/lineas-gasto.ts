@@ -4,12 +4,8 @@ import {
   parsearTamano,
   type UnidadMedida,
 } from "@/lib/precios-referencia";
-import type { GastoDetalle } from "@/app/actions/gastos";
-import type { LineaDesdeTicket } from "@/components/escaner-comprobante";
-import type { ItemCatalogoConCategoria } from "@/components/nuevo-item-dialog";
-import type { categorias } from "@/db/schema";
-
-type Categoria = typeof categorias.$inferSelect;
+import type { Categoria, GastoDetalle, ItemCatalogoConCategoria, LineaDesdeTicket } from "@/db/tipos";
+import { redondearCentavos } from "@/lib/formato";
 
 export type LineaGasto = {
   key: string;
@@ -37,12 +33,14 @@ export type LineaGasto = {
    */
   origenTicket?: OrigenTicket;
   /**
-   * Alias que se dio de alta al vincular esta línea, para poder borrarlo si el
-   * usuario deshace la vinculación. Se guarda acá y no se recalcula al
-   * deshacer porque `resolverLineaProvisoria` no siempre escribe uno (si el
-   * texto del ticket coincidía con el nombre del ítem, no hay alias que
-   * borrar) y borrar de más se llevaría puesto un alias legítimo aprendido en
-   * otro escaneo.
+   * Alias que vinculó esta línea, para poder borrarlo si el usuario deshace la
+   * vinculación: el que se dio de alta al vincularla a mano, o el aprendido en
+   * otra carga por el que se la reconoció sola (`ItemTicket.aliasTicket`). En
+   * los dos casos ese alias es lo único que haría que el próximo escaneo
+   * repita el error. Se guarda acá y no se recalcula al deshacer porque no
+   * toda vinculación pasa por un alias (si el texto del ticket coincidía con
+   * el nombre del ítem, no hay nada que borrar) y borrar de más se llevaría
+   * puesto un alias legítimo que esta línea no usó.
    */
   aliasRegistrado?: { itemCatalogoId: number; texto: string };
   /**
@@ -112,12 +110,29 @@ export function pesoDesdeTotal(
   const t = montoDeLinea(total);
   const p = montoDeLinea(precioPorUnidad);
   if (!(t > 0) || !(p > 0)) return null;
-  const exacto = t / p;
-  for (let decimales = 3; decimales <= 6; decimales++) {
-    const peso = Number(exacto.toFixed(decimales));
-    if (peso > 0 && Math.abs(peso * p - t) < 0.005) return peso;
+  return dividirAlCentavo(t, p, 3);
+}
+
+/**
+ * `total / divisor` con la menor cantidad de decimales (desde `minimo`, hasta
+ * 6) que, vuelto a multiplicar por el divisor, devuelve el total al centavo.
+ */
+function dividirAlCentavo(total: number, divisor: number, minimo: number): number {
+  const exacto = total / divisor;
+  for (let decimales = minimo; decimales <= 6; decimales++) {
+    const cociente = Number(exacto.toFixed(decimales));
+    if (cociente > 0 && Math.abs(cociente * divisor - total) < 0.005) return cociente;
   }
   return Number(exacto.toFixed(6));
+}
+
+/**
+ * Precio unitario de una línea de ticket que trae el importe total: "6 Huevos
+ * $85" es 6 × 14,167, no 6 × 14.166666666666666. Con 2 decimales fijos el
+ * total de la línea quedaría corrido (6 × 14,17 = 85,02).
+ */
+export function precioDesdeTotal(total: number, cantidad: number): number {
+  return dividirAlCentavo(total, cantidad, 2);
 }
 
 const CATEGORIA_SIN_ASIGNAR: Categoria = {
@@ -168,6 +183,7 @@ export function lineaLibreNueva(categoria: Categoria): LineaGasto {
       descripcion: null,
       categoriaId: categoria.id,
       categoriaNombre: categoria.nombre,
+      unidad: "un",
     },
     categoriaId: categoria.id,
     categoriaNombre: categoria.nombre,
@@ -215,7 +231,7 @@ export function normalizarLineasDeServicio(
     const precio = montoDeLinea(linea.precio);
     const importe = linea.esPesoDesconocido
       ? precio
-      : Number((precio * linea.cantidad).toFixed(2));
+      : redondearCentavos(precio * linea.cantidad);
 
     convertidas.push({
       nombre: linea.item.nombre,
@@ -245,7 +261,7 @@ function camposDesdeTicket(linea: LineaDesdeTicket): {
   if (linea.pesoTicket && linea.pesoTicket > 0) {
     return {
       cantidad: linea.pesoTicket,
-      precio: linea.precioPorKiloTicket ?? linea.precio / linea.pesoTicket,
+      precio: linea.precioPorKiloTicket ?? precioDesdeTotal(linea.precio, linea.pesoTicket),
       unidad: "kg",
     };
   }
@@ -264,13 +280,13 @@ function camposDesdeTicket(linea: LineaDesdeTicket): {
     const total = tamano.cantidad * piezas;
     return {
       cantidad: total,
-      precio: linea.precio / total,
+      precio: precioDesdeTotal(linea.precio, total),
       unidad: tamano.unidad,
     };
   }
   const piezas = linea.unidadesTicket ?? tamano?.cantidad ?? null;
   if (piezas && piezas > 0) {
-    return { cantidad: piezas, precio: linea.precio / piezas, unidad: "un" };
+    return { cantidad: piezas, precio: precioDesdeTotal(linea.precio, piezas), unidad: "un" };
   }
   return { cantidad: 1, precio: linea.precio, unidad: "un" };
 }
@@ -306,10 +322,57 @@ function origenDeTicket(linea: LineaDesdeTicket): OrigenTicket {
   return { nombre: linea.nombreTicket, tamano: linea.tamanoTicket };
 }
 
+/**
+ * Pasa una línea a la unidad con que se vende su ítem, que es la que manda:
+ * cómo se vende un producto es una propiedad del catálogo, no de cada compra.
+ * El total de la línea nunca cambia.
+ * - kg ↔ L sólo cambia la etiqueta: las dos son cantidad × precio por unidad.
+ * - A `un`: una cantidad entera se conserva como piezas ("2 × Leche 1L" que el
+ *   ticket leyó como 2 litros son 2 unidades); una fraccionaria (un peso) pasa
+ *   a 1 × el total.
+ * - De `un` a kg/L: el peso no se conoce, así que queda como peso desconocido,
+ *   con el total en el precio y fuera de la comparación de precios, igual que
+ *   al tocar "¿No sabés el peso?".
+ */
+export function aUnidadDelItem(linea: LineaGasto, unidad: UnidadMedida): LineaGasto {
+  if (linea.unidad === unidad) return linea;
+  if (linea.unidad !== "un" && unidad !== "un") return { ...linea, unidad };
+
+  const total = linea.esPesoDesconocido
+    ? montoDeLinea(linea.precio)
+    : montoDeLinea(linea.precio) * linea.cantidad;
+  const sinPrecio = !(total > 0);
+
+  if (unidad === "un") {
+    const piezas =
+      !linea.esPesoDesconocido && Number.isInteger(linea.cantidad) && linea.cantidad >= 1
+        ? linea.cantidad
+        : 1;
+    return {
+      ...linea,
+      unidad,
+      cantidad: piezas,
+      precio: sinPrecio ? "" : precioDesdeTotal(total, piezas),
+      esPesoDesconocido: false,
+    };
+  }
+
+  return {
+    ...linea,
+    unidad,
+    cantidad: 1,
+    precio: sinPrecio ? "" : redondearCentavos(total),
+    esPesoDesconocido: true,
+    esSobreprecio: false,
+    sobreprecioManual: true,
+    esPrecioBase: false,
+  };
+}
+
 export function lineasDesdeTicket(lineas: LineaDesdeTicket[]): LineaGasto[] {
-  const convertidas = lineas.map((linea) => {
+  const convertidas = lineas.map((linea): LineaGasto => {
     if (linea.itemCatalogo) {
-      return {
+      return aUnidadDelItem({
         key: `ticket-${linea.itemCatalogo.id}-${Date.now()}-${contadorItemProvisorio--}`,
         item: linea.itemCatalogo,
         categoriaId: linea.itemCatalogo.categoriaId,
@@ -324,11 +387,15 @@ export function lineasDesdeTicket(lineas: LineaDesdeTicket[]): LineaGasto[] {
         sinCatalogo: false,
         bloqueada: linea.bloqueada,
         origenTicket: origenDeTicket(linea),
-      };
+        aliasRegistrado: linea.aliasTicket
+          ? { itemCatalogoId: linea.itemCatalogo.id, texto: linea.aliasTicket }
+          : undefined,
+      }, linea.itemCatalogo.unidad);
     }
 
     const categoria = linea.categoriaSugerida ?? CATEGORIA_SIN_ASIGNAR;
     const idProvisorio = contadorItemProvisorio--;
+    const campos = camposDesdeTicket(linea);
     return {
       key: `ticket-nuevo-${idProvisorio}`,
       item: {
@@ -339,10 +406,11 @@ export function lineasDesdeTicket(lineas: LineaDesdeTicket[]): LineaGasto[] {
         descripcion: null,
         categoriaId: categoria.id,
         categoriaNombre: categoria.nombre,
+        unidad: campos.unidad,
       },
       categoriaId: categoria.id,
       categoriaNombre: categoria.nombre,
-      ...camposDesdeTicket(linea),
+      ...campos,
       esHormiga: false,
       esSobreprecio: false,
       sobreprecioManual: false,
@@ -380,6 +448,7 @@ export function desvincularDeCatalogo(linea: LineaGasto): LineaGasto {
       descripcion: null,
       categoriaId: linea.categoriaId,
       categoriaNombre: linea.categoriaNombre,
+      unidad: linea.unidad,
     },
     esSobreprecio: false,
     sobreprecioManual: false,
@@ -395,6 +464,10 @@ export function desvincularDeCatalogo(linea: LineaGasto): LineaGasto {
  * sin `itemCatalogoId` se marca como libre: es la única forma que tenía de
  * haberse guardado, así que su nombre vuelve a ser texto editable en vez de
  * pedir que se la vincule al catálogo.
+ *
+ * Cada línea conserva la unidad con que se guardó, aunque su ítem se venda hoy
+ * de otra forma: es el historial de esa compra, y cambiarla en silencio al
+ * abrir el gasto reescribiría números que nadie tocó. La fila ofrece pasarla.
  */
 export function lineasDesdeGasto(
   gasto: GastoDetalle,
@@ -410,6 +483,7 @@ export function lineasDesdeGasto(
       descripcion: item.descripcion,
       categoriaId: item.categoriaId,
       categoriaNombre: item.categoriaNombre,
+      unidad: item.itemUnidad ?? normalizarUnidad(item.unidad),
     },
     categoriaId: item.categoriaId,
     categoriaNombre: item.categoriaNombre,
@@ -427,4 +501,87 @@ export function lineasDesdeGasto(
     genericaEditable:
       abrirGenericas && item.itemNombre === ITEM_PAGO_TARJETA,
   }));
+}
+
+/** Línea nueva para un ítem elegido del catálogo, con el precio todavía vacío. */
+export function lineaDeCatalogo(item: ItemCatalogoConCategoria): LineaGasto {
+  return {
+    key: `${item.id}-${Date.now()}`,
+    item,
+    categoriaId: item.categoriaId,
+    categoriaNombre: item.categoriaNombre,
+    cantidad: 1,
+    precio: "",
+    unidad: item.unidad,
+    esHormiga: false,
+    esSobreprecio: false,
+    sobreprecioManual: false,
+    esPrecioBase: false,
+    esOferta: false,
+    esPesoDesconocido: false,
+    sinCatalogo: false,
+    bloqueada: false,
+  };
+}
+
+/**
+ * Ids de catálogo de las líneas, ordenados y unidos por coma: la clave con la
+ * que se piden las referencias de precio y la hormiga heredada. Una línea sin
+ * catalogar no entra — su id provisorio no existe en la base.
+ */
+export function claveIdsDeCatalogo(lineas: LineaGasto[]): string {
+  return lineas
+    .map((l) => l.item.id)
+    .filter((id) => id > 0)
+    .sort((a, b) => a - b)
+    .join(",");
+}
+
+/**
+ * Por qué el gasto todavía no se puede guardar, en palabras: con veinte líneas
+ * cargadas, encontrar a ojo la que no tiene precio es justo lo que no se le
+ * puede pedir al usuario.
+ * @returns `null` si se puede guardar.
+ */
+export function motivoNoGuardable(
+  fecha: string,
+  hayComercio: boolean,
+  lineas: LineaGasto[]
+): string | null {
+  if (!fecha) return "Falta la fecha del gasto.";
+  if (!hayComercio) return "Falta elegir el comercio.";
+  if (lineas.length === 0) return "Agregá al menos un ítem.";
+
+  const sinNombre = lineas.filter(
+    (l) => l.item.id <= 0 && !l.item.nombre.trim()
+  );
+  if (sinNombre.length > 0) {
+    return sinNombre.length === 1
+      ? "Falta el nombre de una de las líneas."
+      : `Faltan los nombres de ${sinNombre.length} líneas.`;
+  }
+
+  const sinCatalogar = lineas.filter((l) => l.item.id <= 0 && !l.sinCatalogo);
+  if (sinCatalogar.length > 0) {
+    return sinCatalogar.length === 1
+      ? `Falta vincular al catálogo: ${sinCatalogar[0].item.nombre}.`
+      : `Faltan vincular al catálogo ${sinCatalogar.length} ítems.`;
+  }
+
+  const sinPrecio = lineas.filter((l) => montoDeLinea(l.precio) <= 0);
+  if (sinPrecio.length > 0) {
+    return sinPrecio.length === 1
+      ? `Falta el precio de ${sinPrecio[0].item.nombre}.`
+      : `Faltan los precios de ${sinPrecio.length} ítems.`;
+  }
+
+  const sinPeso = lineas.filter(
+    (l) => l.unidad !== "un" && !l.esPesoDesconocido && !(l.cantidad > 0)
+  );
+  if (sinPeso.length > 0) {
+    return sinPeso.length === 1
+      ? `Falta el peso (o el total) de ${sinPeso[0].item.nombre}.`
+      : `Falta el peso (o el total) de ${sinPeso.length} ítems.`;
+  }
+  return null;
 }

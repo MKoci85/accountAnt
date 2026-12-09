@@ -1,12 +1,17 @@
+import { sumarMeses } from "@/lib/fechas";
+
 export const MESES_VENTANA_PRECIO_REFERENCIA_DEFAULT = 4;
 
+/**
+ * La fecha más vieja cuya compra todavía cuenta como referencia de precio. Un
+ * fin de mes cae en el último día del mes de llegada (30/06 − 4 meses = 28/02):
+ * antes se corría al mes siguiente y la ventana perdía días.
+ */
 export function fechaLimiteVentanaPrecio(
   fechaReferencia: string,
   mesesVentana: number
 ) {
-  const fecha = new Date(fechaReferencia);
-  fecha.setMonth(fecha.getMonth() - mesesVentana);
-  return fecha.toISOString().slice(0, 10);
+  return sumarMeses(fechaReferencia, -mesesVentana);
 }
 
 export type UnidadMedida = "un" | "kg" | "L";
@@ -26,6 +31,13 @@ export function normalizarUnidad(valor: string | null | undefined): UnidadMedida
   if (minuscula === "l") return "L";
   return "un";
 }
+
+/** Cómo se lee cada unidad después de "Se vende por". */
+export const ETIQUETA_SE_VENDE_POR: Record<UnidadMedida, string> = {
+  un: "unidad",
+  kg: "kilo (peso variable)",
+  L: "litro",
+};
 
 export function etiquetaUnidad(unidad: UnidadMedida) {
   return unidad === "un" ? "por unidad" : `por ${unidad}`;

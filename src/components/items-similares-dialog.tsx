@@ -2,29 +2,19 @@
 
 import { desenvolver } from "@/lib/resultado";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { DialogoPorGrupos } from "@/components/dialogo-por-grupos";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CampoFormulario } from "@/components/dialog-formulario";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
-import {
-  combinarItemsCatalogo,
-  descartarItemsSimilares,
-} from "@/app/actions/catalogos";
+import { combinarItemsCatalogo, descartarItemsSimilares } from "@/app/actions/items-catalogo";
 import {
   describirPresentacion,
   parsearPresentacion,
   separarPresentacion,
 } from "@/lib/duplicados";
-import type { ItemCatalogoConCategoria } from "@/components/nuevo-item-dialog";
+import type { ItemCatalogoConCategoria } from "@/db/tipos";
 
 function presentacionDe(item: ItemCatalogoConCategoria) {
   const presentacion =
@@ -60,17 +50,9 @@ function camposDesde(
 function GrupoSimilares({
   grupo,
   comprasPorItem,
-  onCombinado,
-  onDescartado,
 }: {
   grupo: ItemCatalogoConCategoria[];
   comprasPorItem: Record<number, number>;
-  onCombinado: (
-    item: ItemCatalogoConCategoria,
-    absorbidosIds: number[],
-    descartados: string[]
-  ) => void;
-  onDescartado: (ids: number[]) => void;
 }) {
   const [conservarId, setConservarId] = useState(
     () => masUsado(grupo, comprasPorItem).id
@@ -108,23 +90,17 @@ function GrupoSimilares({
 
   function combinar() {
     enviar(async () => {
-      const resultado = desenvolver(await combinarItemsCatalogo({
+      desenvolver(await combinarItemsCatalogo({
         conservarId,
         absorberIds: absorbidos.map((i) => i.id),
         ...campos,
       }));
-      onCombinado(
-        resultado.item,
-        absorbidos.map((i) => i.id),
-        resultado.descartados
-      );
     });
   }
 
   function descartar() {
     enviar(async () => {
       desenvolver(await descartarItemsSimilares(seleccionados));
-      onDescartado(seleccionados);
     });
   }
 
@@ -240,75 +216,28 @@ export function ItemsSimilaresDialog({
   onOpenChange,
   grupos,
   comprasPorItem,
-  onCombinado,
-  onDescartado,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   grupos: ItemCatalogoConCategoria[][];
   comprasPorItem: Record<number, number>;
-  onCombinado: (
-    item: ItemCatalogoConCategoria,
-    absorbidosIds: number[],
-    descartados: string[]
-  ) => void;
-  onDescartado: (ids: number[]) => void;
 }) {
-  const [indice, setIndice] = useState(0);
-  const actual = Math.min(indice, Math.max(grupos.length - 1, 0));
-  const grupo = grupos[actual];
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Ítems similares</DialogTitle>
-          <DialogDescription>
-            Ítems que parecen el mismo producto por nombre, marca y
-            presentación. Elegí cuál se conserva; los demás se borran y sus
-            compras pasan a ese.
-          </DialogDescription>
-        </DialogHeader>
-
-        {grupo ? (
-          <>
-            {grupos.length > 1 && (
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={actual === 0}
-                  onClick={() => setIndice(actual - 1)}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </Button>
-                <span>
-                  Grupo {actual + 1} de {grupos.length}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={actual >= grupos.length - 1}
-                  onClick={() => setIndice(actual + 1)}
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            )}
-            <GrupoSimilares
-              key={grupo.map((i) => i.id).join("-")}
-              grupo={grupo}
-              comprasPorItem={comprasPorItem}
-              onCombinado={onCombinado}
-              onDescartado={onDescartado}
-            />
-          </>
-        ) : (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No quedan ítems similares por revisar.
-          </p>
-        )}
-      </DialogContent>
-    </Dialog>
+    <DialogoPorGrupos
+      open={open}
+      onOpenChange={onOpenChange}
+      grupos={grupos}
+      claveGrupo={(grupo) => grupo.map((i) => i.id).join("-")}
+      titulo="Ítems similares"
+      descripcion="Ítems que parecen el mismo producto por nombre, marca y presentación. Elegí cuál se conserva; los demás se borran y sus compras pasan a ese."
+      vacio="No quedan ítems similares por revisar."
+    >
+      {(grupo) => (
+        <GrupoSimilares
+          grupo={grupo}
+          comprasPorItem={comprasPorItem}
+        />
+      )}
+    </DialogoPorGrupos>
   );
 }

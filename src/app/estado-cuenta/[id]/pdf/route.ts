@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { estadosCuenta } from "@/db/schema";
-import { leerPdfEstadoCuenta } from "@/lib/estados-cuenta-server";
+import { leerPdfEstadoCuenta } from "@/lib/estado-cuenta-server";
 
 export const dynamic = "force-dynamic";
 

@@ -3,6 +3,8 @@
  * server": acá se leen el token y el secreto de la app completos, y todo lo que
  * exporta un módulo "use server" es invocable desde el navegador.
  */
+import "server-only";
+
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, like, or } from "drizzle-orm";
 import { db } from "@/db";
@@ -21,6 +23,7 @@ import {
   type MensajeEntrante,
   type ModoRespuesta,
 } from "@/lib/whatsapp";
+import { mensajeDe } from "@/lib/resultado";
 
 export const CLAVES_WHATSAPP = {
   activo: "whatsapp_activo",
@@ -186,7 +189,7 @@ async function desenlaceDe(
       [
         {
           paso: "Descarga de la foto desde Meta",
-          detalle: e instanceof Error ? e.message : "error desconocido",
+          detalle: mensajeDe(e, "error desconocido"),
         },
       ],
       "whatsapp",
@@ -196,7 +199,7 @@ async function desenlaceDe(
       tipo: "problema",
       motivo: esReintento
         ? REENVIAR_FOTO
-        : `No pude procesar la foto: ${e instanceof Error ? e.message : "error desconocido"}`,
+        : `No pude procesar la foto: ${mensajeDe(e, "error desconocido")}`,
     };
   }
 
@@ -218,7 +221,7 @@ async function desenlaceDe(
   } catch (e) {
     return {
       tipo: "problema",
-      motivo: `No pude procesar la foto: ${e instanceof Error ? e.message : "error desconocido"}`,
+      motivo: `No pude procesar la foto: ${mensajeDe(e, "error desconocido")}`,
     };
   }
 }
@@ -289,7 +292,7 @@ export async function procesarMensajeRegistrado(
   if (texto) {
     await enviarTexto(config, mensaje.remitente, texto).catch((e) =>
       anotar(
-        `${resumenDesenlace(desenlace)} (no se pudo contestar: ${e instanceof Error ? e.message : "error"})`
+        `${resumenDesenlace(desenlace)} (no se pudo contestar: ${mensajeDe(e, "error")})`
       )
     );
   }

@@ -1,5 +1,6 @@
 "use server";
 
+import type { FiltrosReporte } from "@/db/tipos";
 import { db } from "@/db";
 import {
   gastos,
@@ -19,14 +20,7 @@ import {
 } from "@/lib/precios-referencia";
 import { leerAjuste } from "@/lib/config-server";
 import { noEsCompraEnCuotas } from "@/lib/compras-cuotas-server";
-import { aISO } from "@/lib/formato";
-
-export type FiltrosReporte = {
-  desde: string;
-  hasta: string;
-  categoriaIds?: number[];
-  emisorIds?: number[];
-};
+import { aISO, redondearCentavos } from "@/lib/formato";
 
 type LineaPlana = {
   gastoId: number;
@@ -388,10 +382,6 @@ export async function obtenerReporte(filtros: FiltrosReporte) {
   };
 }
 
-function redondearMonto(monto: number) {
-  return Number(monto.toFixed(2));
-}
-
 /**
  * Exporta el reporte como JSON autocontenido (con contexto y glosario) para
  * ser leído por un agente de IA que no conoce la app.
@@ -452,46 +442,46 @@ export async function exportarReporteJSON(filtros: FiltrosReporte) {
       },
       resumen: {
         ...reporte.resumen,
-        totalGastado: redondearMonto(reporte.resumen.totalGastado),
-        totalHormiga: redondearMonto(reporte.resumen.totalHormiga),
-        totalSobreprecio: redondearMonto(reporte.resumen.totalSobreprecio),
-        potencialAhorro: redondearMonto(reporte.resumen.potencialAhorro),
+        totalGastado: redondearCentavos(reporte.resumen.totalGastado),
+        totalHormiga: redondearCentavos(reporte.resumen.totalHormiga),
+        totalSobreprecio: redondearCentavos(reporte.resumen.totalSobreprecio),
+        potencialAhorro: redondearCentavos(reporte.resumen.potencialAhorro),
       },
       gastoPorCategoria: reporte.categorias.map((c) => ({
         ...c,
-        total: redondearMonto(c.total),
-        totalHormiga: redondearMonto(c.totalHormiga),
+        total: redondearCentavos(c.total),
+        totalHormiga: redondearCentavos(c.totalHormiga),
       })),
       itemsConSobreprecio: reporte.itemsSobreprecio.map((i) => ({
         ...i,
-        totalPagado: redondearMonto(i.totalPagado),
-        pagadoDeMas: redondearMonto(i.pagadoDeMas),
-        precioMinimoConocido: redondearMonto(i.precioMinimoConocido),
-        precioPagadoMax: redondearMonto(i.precioPagadoMax),
+        totalPagado: redondearCentavos(i.totalPagado),
+        pagadoDeMas: redondearCentavos(i.pagadoDeMas),
+        precioMinimoConocido: redondearCentavos(i.precioMinimoConocido),
+        precioPagadoMax: redondearCentavos(i.precioPagadoMax),
       })),
       comercios: reporte.comercios.map((e) => ({
         ...e,
-        total: redondearMonto(e.total),
-        totalHormiga: redondearMonto(e.totalHormiga),
-        pagadoDeMas: redondearMonto(e.pagadoDeMas),
+        total: redondearCentavos(e.total),
+        totalHormiga: redondearCentavos(e.totalHormiga),
+        pagadoDeMas: redondearCentavos(e.pagadoDeMas),
       })),
       evolucionMensual: reporte.evolucionMensual.map((m) => ({
         ...m,
-        total: redondearMonto(m.total),
-        hormiga: redondearMonto(m.hormiga),
-        necesario: redondearMonto(m.necesario),
-        sobreprecio: redondearMonto(m.sobreprecio),
-        potencialAhorro: redondearMonto(m.potencialAhorro),
+        total: redondearCentavos(m.total),
+        hormiga: redondearCentavos(m.hormiga),
+        necesario: redondearCentavos(m.necesario),
+        sobreprecio: redondearCentavos(m.sobreprecio),
+        potencialAhorro: redondearCentavos(m.potencialAhorro),
         ahorroVsMesAnterior:
           m.ahorroVsMesAnterior == null
             ? null
-            : redondearMonto(m.ahorroVsMesAnterior),
+            : redondearCentavos(m.ahorroVsMesAnterior),
       })),
       matrizHormigaSobreprecio: {
-        necesarioBuenPrecio: redondearMonto(reporte.matriz.necesarioBuenPrecio),
-        necesarioCaro: redondearMonto(reporte.matriz.necesarioCaro),
-        hormigaBuenPrecio: redondearMonto(reporte.matriz.hormigaBuenPrecio),
-        hormigaCaro: redondearMonto(reporte.matriz.hormigaCaro),
+        necesarioBuenPrecio: redondearCentavos(reporte.matriz.necesarioBuenPrecio),
+        necesarioCaro: redondearCentavos(reporte.matriz.necesarioCaro),
+        hormigaBuenPrecio: redondearCentavos(reporte.matriz.hormigaBuenPrecio),
+        hormigaCaro: redondearCentavos(reporte.matriz.hormigaCaro),
       },
       preguntaSugerida:
         "En base a estos datos, ¿qué plan concreto de ahorro me propondrías para el próximo mes? Priorizá acciones específicas (qué dejar de comprar, dónde cambiar de comercio) por sobre consejos genéricos.",

@@ -1,6 +1,6 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -15,11 +15,8 @@ import {
   crearEmisor,
   editarEmisor,
   listarAliasEmisor,
-} from "@/app/actions/catalogos";
-import type { emisores, proveedoresCfe } from "@/db/schema";
-
-type Emisor = typeof emisores.$inferSelect;
-type ProveedorCfe = typeof proveedoresCfe.$inferSelect;
+} from "@/app/actions/emisores";
+import type { Emisor, ProveedorCfe } from "@/db/tipos";
 
 export function EmisorDialog({
   open,
@@ -33,7 +30,7 @@ export function EmisorDialog({
   onOpenChange: (open: boolean) => void;
   emisorExistente?: Emisor | null;
   proveedores: ProveedorCfe[];
-  onCreado: (emisor: Emisor) => void;
+  onCreado?: (emisor: Emisor) => void;
   onEditado?: (emisor: Emisor) => void;
 }) {
   const modoEdicion = !!emisorExistente;
@@ -64,9 +61,11 @@ export function EmisorDialog({
         proveedorCfeId: proveedorCfeId === "" ? null : proveedorCfeId,
       };
       if (emisorExistente) {
-        onEditado?.(desenvolver(await editarEmisor(emisorExistente.id, datos)));
+        const editado = desenvolver(await editarEmisor(emisorExistente.id, datos));
+        onEditado?.(editado);
       } else {
-        onCreado(desenvolver(await crearEmisor(datos)));
+        const creado = desenvolver(await crearEmisor(datos));
+        onCreado?.(creado);
       }
       onOpenChange(false);
     });
@@ -164,7 +163,7 @@ function AliasDelComercio({ emisorId }: { emisorId: number }) {
                   desenvolver(await borrarAliasEmisor(a.id));
                   setAlias((prev) => prev?.filter((x) => x.id !== a.id) ?? null);
                 } catch (e) {
-                  setError(e instanceof Error ? e.message : "No se pudo quitar el alias");
+                  setError(mensajeDe(e, "No se pudo quitar el alias"));
                 }
               }}
               className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive"

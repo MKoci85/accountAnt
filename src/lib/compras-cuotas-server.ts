@@ -1,3 +1,5 @@
+import "server-only";
+
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -19,7 +21,9 @@ import {
   TOLERANCIA_CUOTA,
   type CompraParaCruce,
 } from "@/lib/cuotas";
-import { formatearFechaCorta } from "@/lib/formato";
+import { formatearFechaCorta, redondearCentavos } from "@/lib/formato";
+import { diasEntre } from "@/lib/fechas";
+import type { CompraEnCuotasDetalle, CuotaDeCompraDetalle } from "@/db/tipos";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -343,11 +347,6 @@ function vincularGastoExistente(tx: Tx, cuotaId: number, gastoId: number, import
     .run();
 }
 
-function diasEntre(a: string, b: string): number {
-  const ms = Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`);
-  return Math.abs(Math.round(ms / 86_400_000));
-}
-
 /**
  * Busca en el registro de estados de cuenta las cuotas de esta compra que se
  * importaron como gastos sueltos (antes de que la compra estuviera marcada) y
@@ -477,30 +476,6 @@ export function aprenderTarjeta(tx: Tx, compraId: number, tarjeta: string | null
     .run();
 }
 
-export type CompraEnCuotasDetalle = {
-  compraId: number;
-  cantidad: number;
-  interesPct: number;
-  total: number;
-  tarjeta: string | null;
-  cuotas: {
-    id: number;
-    numero: number;
-    importeCalculado: number;
-    importePagado: number | null;
-    pagada: boolean;
-    gastoId: number | null;
-    fechaPago: string | null;
-  }[];
-};
-
-export type CuotaDeCompraDetalle = {
-  numero: number;
-  cantidad: number;
-  compraGastoId: number;
-  fechaCompra: string;
-};
-
 /**
  * Lo que la ficha de un gasto necesita saber de las cuotas: si es una compra
  * en cuotas (con su plan) o si es la cuota de una.
@@ -568,5 +543,5 @@ export function totalCuotasPorPagar(): { cuotas: number; pesos: number } {
     .from(cuotasCompra)
     .where(eq(cuotasCompra.pagada, false))
     .get();
-  return { cuotas: fila?.cuotas ?? 0, pesos: Number((fila?.pesos ?? 0).toFixed(2)) };
+  return { cuotas: fila?.cuotas ?? 0, pesos: redondearCentavos(fila?.pesos ?? 0) };
 }

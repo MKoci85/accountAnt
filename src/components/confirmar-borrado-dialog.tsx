@@ -17,12 +17,17 @@ export function ConfirmarBorradoDialog({
   titulo,
   descripcion,
   onConfirmar,
+  etiqueta = "Borrar",
+  etiquetaPendiente = "Borrando...",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   titulo: string;
   descripcion: string;
   onConfirmar: () => Promise<void>;
+  /** Lo que dice el botón cuando la acción no borra lo que se está mirando. */
+  etiqueta?: string;
+  etiquetaPendiente?: string;
 }) {
   const { error, setError, isPending, enviar } = useEnvioDialog(
     "No se pudo borrar"
@@ -55,7 +60,7 @@ export function ConfirmarBorradoDialog({
             Cancelar
           </Button>
           <Button variant="destructive" onClick={handleConfirmar} disabled={isPending}>
-            {isPending ? "Borrando..." : "Borrar"}
+            {isPending ? etiquetaPendiente : etiqueta}
           </Button>
         </DialogFooter>
       </DialogContent>

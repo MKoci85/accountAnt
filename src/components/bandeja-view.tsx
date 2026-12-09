@@ -1,6 +1,6 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { AlertTriangle, Image as IconoFoto, ImageUp, RotateCw, Trash2 } from "lucide-react";
@@ -57,7 +57,7 @@ export function BandejaView({ entrantes }: { entrantes: EntranteListado[] }) {
         );
       }
     } catch (err) {
-      setMensaje(err instanceof Error ? err.message : "No se pudo subir la foto");
+      setMensaje(mensajeDe(err, "No se pudo subir la foto"));
     } finally {
       setSubiendo(false);
     }
@@ -70,7 +70,7 @@ export function BandejaView({ entrantes }: { entrantes: EntranteListado[] }) {
       try {
         setMensaje(await accion());
       } catch (err) {
-        setMensaje(err instanceof Error ? err.message : "No se pudo completar");
+        setMensaje(mensajeDe(err, "No se pudo completar"));
       } finally {
         setEnCurso(null);
       }

@@ -17,6 +17,9 @@ import {
   reintentarMensajesInterrumpidos,
   ultimoMensajeWhatsapp,
 } from "@/lib/whatsapp-server";
+import { mensajeDe } from "@/lib/resultado";
+import { validarUrl } from "@/lib/config-server";
+import { revalidarBandeja } from "@/lib/revalidacion";
 
 function enmascarar(secreto: string | null): string | null {
   if (!secreto) return null;
@@ -92,9 +95,7 @@ export const guardarCampoWhatsapp = accion(async (campo: CampoWhatsapp, valor: s
       await escribirConfigWhatsapp(campo, parsearNumeros(limpio).join(","));
       break;
     case "urlBase":
-      if (limpio && !/^https:\/\//.test(limpio)) {
-        throw new Error("La URL tiene que empezar con https://");
-      }
+      if (limpio) validarUrl(limpio, "La URL de Meta", { soloHttps: true });
       await escribirConfigWhatsapp(campo, limpio);
       break;
     case "timeoutMs": {
@@ -136,7 +137,7 @@ export async function probarWhatsapp(): Promise<{ ok: boolean; texto: string }> 
   } catch (e) {
     return {
       ok: false,
-      texto: e instanceof Error ? e.message : "No se pudo conectar con Meta",
+      texto: mensajeDe(e, "No se pudo conectar con Meta"),
     };
   }
 }
@@ -148,7 +149,7 @@ export async function reintentarMensajesWhatsapp(): Promise<{
 }> {
   try {
     const n = await reintentarMensajesInterrumpidos({ incluirReintentados: true });
-    revalidatePath("/", "layout");
+    revalidarBandeja();
     return {
       ok: true,
       texto:
@@ -161,7 +162,7 @@ export async function reintentarMensajesWhatsapp(): Promise<{
   } catch (e) {
     return {
       ok: false,
-      texto: e instanceof Error ? e.message : "No se pudo reintentar",
+      texto: mensajeDe(e, "No se pudo reintentar"),
     };
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
-import { useEffect, useState, useTransition } from "react";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Dialog,
@@ -12,12 +12,9 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { BadgeLinea } from "@/components/badge-linea";
-import {
-  marcarCompraComoOferta,
-  obtenerHistorialPrecios,
-  type HistorialPrecios,
-} from "@/app/actions/gastos";
+import { marcarCompraComoOferta, obtenerHistorialPrecios } from "@/app/actions/precios";
 import { formatearFechaCorta, formatearMonto } from "@/lib/formato";
+import { usePedido } from "@/hooks/use-pedido";
 import {
   etiquetaUnidad,
   formatearCantidadConUnidad,
@@ -36,52 +33,34 @@ export function HistorialPreciosDialog({
   onOpenChange: (open: boolean) => void;
   permitirMarcar?: boolean;
 }) {
-  const [cargado, setCargado] = useState<{
-    itemCatalogoId: number;
-    datos: HistorialPrecios;
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorCambio, setErrorCambio] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, startGuardado] = useTransition();
 
+  const clave =
+    open && itemCatalogoId !== null ? String(itemCatalogoId) : null;
+  const pedido = usePedido(clave, (id) => obtenerHistorialPrecios(Number(id)));
   const historial =
-    cargado && cargado.itemCatalogoId === itemCatalogoId ? cargado.datos : null;
+    pedido.claveRespuesta === clave ? (pedido.valor ?? null) : null;
+  const error = errorCambio ?? pedido.error;
   const cargando = open && historial === null && error === null;
 
-  useEffect(() => {
-    if (!open || itemCatalogoId === null) return;
-    let cancelado = false;
-    obtenerHistorialPrecios(itemCatalogoId)
-      .then((datos) => {
-        if (cancelado) return;
-        setCargado({ itemCatalogoId, datos });
-        setError(null);
-        setAviso(null);
-      })
-      .catch((e) => {
-        if (!cancelado) {
-          setError(
-            e instanceof Error ? e.message : "No se pudo leer el historial"
-          );
-        }
-      });
-    return () => {
-      cancelado = true;
-    };
-  }, [open, itemCatalogoId]);
+  const [clavePrevia, setClavePrevia] = useState(clave);
+  if (clavePrevia !== clave) {
+    setClavePrevia(clave);
+    setErrorCambio(null);
+    setAviso(null);
+  }
 
   function alternarOferta(gastoItemId: number, esOferta: boolean) {
     if (itemCatalogoId === null) return;
-    setError(null);
+    setErrorCambio(null);
     setAviso(null);
     startGuardado(async () => {
       try {
         const { sobrepreciosLimpiados, sobrepreciosRestaurados } =
           desenvolver(await marcarCompraComoOferta(gastoItemId, esOferta));
-        setCargado({
-          itemCatalogoId,
-          datos: await obtenerHistorialPrecios(itemCatalogoId),
-        });
+        pedido.recargar();
         setAviso(
           esOferta
             ? sobrepreciosLimpiados === 0
@@ -96,9 +75,7 @@ export function HistorialPreciosDialog({
                 : `Listo. ${sobrepreciosRestaurados} compras vuelven a contar como sobreprecio.`
         );
       } catch (e) {
-        setError(
-          e instanceof Error ? e.message : "No se pudo guardar el cambio"
-        );
+        setErrorCambio(mensajeDe(e, "No se pudo guardar el cambio"));
       }
     });
   }

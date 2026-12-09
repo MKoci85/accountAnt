@@ -1,6 +1,6 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useState, useTransition } from "react";
 import { SlidersHorizontal, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,7 @@ export function CampoNumero({
       } catch (e) {
         setMensaje({
           ok: false,
-          texto: e instanceof Error ? e.message : "No se pudo guardar",
+          texto: mensajeDe(e, "No se pudo guardar"),
         });
       }
     });

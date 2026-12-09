@@ -182,4 +182,14 @@ describe("fechaLimiteVentanaPrecio", () => {
     expect(fechaLimiteVentanaPrecio("2026-09-03", 4)).toBe("2026-05-03");
     expect(fechaLimiteVentanaPrecio("2026-02-10", 3)).toBe("2025-11-10");
   });
+
+  it("un fin de mes cae en el último día del mes de llegada, sin desbordar al siguiente", () => {
+    expect(fechaLimiteVentanaPrecio("2026-06-30", 4)).toBe("2026-02-28");
+    expect(fechaLimiteVentanaPrecio("2028-06-30", 4)).toBe("2028-02-29");
+    expect(fechaLimiteVentanaPrecio("2026-07-31", 1)).toBe("2026-06-30");
+  });
+
+  it("no depende del huso horario: el primer día del mes no retrocede uno de más", () => {
+    expect(fechaLimiteVentanaPrecio("2026-05-01", 4)).toBe("2026-01-01");
+  });
 });

@@ -1,8 +1,8 @@
 "use client";
 
-import { desenvolver } from "@/lib/resultado";
+import { desenvolver, mensajeDe } from "@/lib/resultado";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { MessageCircle, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -45,21 +45,27 @@ function Copiable({ etiqueta, valor, ayuda }: { etiqueta: string; valor: string;
   );
 }
 
-export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) {
-  const [activo, setActivo] = useState(inicial.activo);
-  const [respuesta, setRespuesta] = useState(inicial.respuesta);
+/**
+ * El encendido y el modo de respuesta se muestran con `useOptimistic` sobre las
+ * props: cambian apenas se tocan, y al terminar la action valen lo que diga el
+ * servidor (las dos actions revalidan /ajustes), así que un error vuelve solo
+ * al valor guardado.
+ */
+export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
+  const [activo, mostrarActivo] = useOptimistic(estado.activo);
+  const [respuesta, mostrarRespuesta] = useOptimistic(estado.respuesta);
   const [prueba, setPrueba] = useState<{ ok: boolean; texto: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, startTransition] = useTransition();
 
-  function guardar<T>(previo: T, restaurar: (v: T) => void, accion: () => Promise<void>) {
+  function guardar(mostrar: () => void, accion: () => Promise<void>) {
     setError(null);
     startTransition(async () => {
+      mostrar();
       try {
         await accion();
       } catch (e) {
-        restaurar(previo);
-        setError(e instanceof Error ? e.message : "No se pudo guardar");
+        setError(mensajeDe(e, "No se pudo guardar"));
       }
     });
   }
@@ -78,8 +84,10 @@ export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) 
             disabled={ocupado}
             onChange={(e) => {
               const nuevo = e.target.checked;
-              setActivo(nuevo);
-              guardar(activo, setActivo, () => guardarActivoWhatsapp(nuevo).then(desenvolver));
+              guardar(
+                () => mostrarActivo(nuevo),
+                () => guardarActivoWhatsapp(nuevo).then(desenvolver)
+              );
             }}
             className="mt-0.5 h-3.5 w-3.5 accent-primary"
           />
@@ -99,27 +107,27 @@ export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) 
         />
         <Copiable
           etiqueta="Token de verificación"
-          valor={inicial.verifyToken}
+          valor={estado.verifyToken}
           ayuda='Va en "Identificador de verificación" en Meta. Lo generó la app y no cambia.'
         />
 
         <CampoTexto
           etiqueta="Token de acceso"
           valor=""
-          porDefecto={inicial.tokenEnmascarado ?? "sin configurar"}
+          porDefecto={estado.tokenEnmascarado ?? "sin configurar"}
           ayuda="El token permanente del usuario del sistema. Se guarda acá y no vuelve a mostrarse completo; para cambiarlo, pegá el nuevo."
           onGuardar={(v) => guardarCampoWhatsapp("token", v).then(desenvolver)}
         />
         <CampoTexto
           etiqueta="Clave secreta de la app"
           valor=""
-          porDefecto={inicial.appSecretEnmascarado ?? "sin configurar"}
+          porDefecto={estado.appSecretEnmascarado ?? "sin configurar"}
           ayuda="Con esto se comprueba que cada mensaje viene de Meta. Sin ella no se acepta ninguno."
           onGuardar={(v) => guardarCampoWhatsapp("appSecret", v).then(desenvolver)}
         />
         <CampoTexto
           etiqueta="Identificador del número de teléfono"
-          valor={inicial.phoneNumberId}
+          valor={estado.phoneNumberId}
           porDefecto=""
           ayuda="El id que Meta le da al número de la API (no es el teléfono). Sólo se procesan los mensajes dirigidos a él."
           permiteVacio
@@ -127,7 +135,7 @@ export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) 
         />
         <CampoTexto
           etiqueta="Números autorizados"
-          valor={inicial.numeros}
+          valor={estado.numeros}
           porDefecto=""
           ayuda="De quién se aceptan fotos, con código de país y separados por coma (59899123456). Un mensaje de cualquier otro número se ignora sin contestar."
           permiteVacio
@@ -144,8 +152,10 @@ export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) 
             disabled={ocupado}
             onChange={(e) => {
               const nuevo = e.target.value as ModoRespuesta;
-              setRespuesta(nuevo);
-              guardar(respuesta, setRespuesta, () => guardarRespuestaWhatsapp(nuevo).then(desenvolver));
+              guardar(
+                () => mostrarRespuesta(nuevo),
+                () => guardarRespuestaWhatsapp(nuevo).then(desenvolver)
+              );
             }}
             className="h-9 w-auto self-start text-[12.5px]"
           >
@@ -162,16 +172,16 @@ export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) 
 
         <CampoTexto
           etiqueta="URL de la API de Meta"
-          valor={inicial.urlBase}
-          porDefecto={inicial.urlBasePorDefecto}
+          valor={estado.urlBase}
+          porDefecto={estado.urlBasePorDefecto}
           ayuda="Sin versión usa la que la app de Meta tenga por defecto. Para fijar una: https://graph.facebook.com/v23.0"
           permiteVacio
           onGuardar={(v) => guardarCampoWhatsapp("urlBase", v).then(desenvolver)}
         />
         <CampoTexto
           etiqueta="Timeout de Meta (ms)"
-          valor={String(inicial.timeoutMs)}
-          porDefecto={String(inicial.timeoutPorDefecto)}
+          valor={String(estado.timeoutMs)}
+          porDefecto={String(estado.timeoutPorDefecto)}
           permiteVacio
           onGuardar={(v) => guardarCampoWhatsapp("timeoutMs", v).then(desenvolver)}
         />
@@ -204,19 +214,19 @@ export function ConfiguracionWhatsapp({ inicial }: { inicial: EstadoWhatsapp }) 
         <p className="text-[11.5px] text-muted-foreground">
           Probar conexión comprueba el token y el id del número contra Meta; no
           manda ningún mensaje.{" "}
-          {inicial.ultimoMensaje
-            ? `Último mensaje recibido: ${new Date(inicial.ultimoMensaje.recibidoEn).toLocaleString("es-UY")} — ${inicial.ultimoMensaje.resultado ?? "procesando"}.`
+          {estado.ultimoMensaje
+            ? `Último mensaje recibido: ${new Date(estado.ultimoMensaje.recibidoEn).toLocaleString("es-UY")} — ${estado.ultimoMensaje.resultado ?? "procesando"}.`
             : "Todavía no llegó ningún mensaje."}{" "}
           <Link href="/bandeja#registro" className="text-primary underline-offset-2 hover:underline">
             Ver el registro de recepción
           </Link>
         </p>
-        {inicial.interrumpidos > 0 && (
+        {estado.interrumpidos > 0 && (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border/60 px-3.5 py-3">
             <p className="min-w-0 flex-1 text-[12.5px]">
-              {inicial.interrumpidos === 1
+              {estado.interrumpidos === 1
                 ? "Hay 1 mensaje que quedó a medio procesar"
-                : `Hay ${inicial.interrumpidos} mensajes que quedaron a medio procesar`}{" "}
+                : `Hay ${estado.interrumpidos} mensajes que quedaron a medio procesar`}{" "}
               (la app se reinició mientras lo leía).
             </p>
             <Button
