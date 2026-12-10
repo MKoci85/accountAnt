@@ -55,32 +55,32 @@
   --card-foreground: #e7e5e0;
   --popover: #1d2022;
   --popover-foreground: #e7e5e0;
-  --primary: #8fae87;
-  --primary-foreground: #16211a;
+  --primary: #79b4bd;
+  --primary-foreground: #0b1c1f;
   --secondary: #23262a;
   --secondary-foreground: #e7e5e0;
   --muted: #23262a;
   --muted-foreground: #9a9d9a;
-  --accent: #2a332a;
-  --accent-foreground: #a9c4a1;
+  --accent: #1c2d30;
+  --accent-foreground: #9ccdd4;
   --destructive: #c99a6b;
   --border: #2c3033;
   --input: #2c3033;
-  --ring: #8fae87;
-  --chart-1: #8fae87;
+  --ring: #79b4bd;
+  --chart-1: #79b4bd;
   --chart-2: #c99a6b;
-  --chart-3: #7c9bb5;
+  --chart-3: #8fae87;
   --chart-4: #b58a6a;
   --chart-5: #a180ab;
   --radius: 0.625rem;
   --sidebar: #16181a;
   --sidebar-foreground: #e7e5e0;
-  --sidebar-primary: #8fae87;
-  --sidebar-primary-foreground: #16211a;
-  --sidebar-accent: #2a332a;
-  --sidebar-accent-foreground: #a9c4a1;
+  --sidebar-primary: #79b4bd;
+  --sidebar-primary-foreground: #0b1c1f;
+  --sidebar-accent: #1c2d30;
+  --sidebar-accent-foreground: #9ccdd4;
   --sidebar-border: #2c3033;
-  --sidebar-ring: #8fae87;
+  --sidebar-ring: #79b4bd;
 }
 
 /* El desplegable de un <select> nativo lo dibuja el SO, no el CSS del tema
@@ -135,7 +135,7 @@ select option {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground tabular-nums;
   }
   html {
     @apply font-sans;

@@ -5,6 +5,8 @@ import { listarCategorias } from "@/app/actions/categorias";
 import { listarEmisores } from "@/app/actions/emisores";
 import { GastosView } from "@/components/gastos-view";
 import { PageContainer } from "@/components/page-container";
+import { BotonCargarMovil } from "@/components/boton-cargar-movil";
+import { hoyISO } from "@/lib/formato";
 import { consultaDesdeURL } from "@/lib/filtros-gastos";
 
 export const dynamic = "force-dynamic";
@@ -22,8 +24,8 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
   ]);
 
   return (
-    <PageContainer>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <PageContainer maxWidth="6xl">
+      <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Gastos</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
@@ -32,7 +34,7 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
         </div>
         <Button
           size="lg"
-          className="w-full sm:w-auto"
+          className="hidden md:inline-flex"
           nativeButton={false}
           render={<Link href="/gastos/nuevo">Cargar gasto</Link>}
         />
@@ -42,7 +44,10 @@ export default async function GastosPage({ searchParams }: PageProps<"/gastos">)
         listado={listado}
         categorias={categorias}
         emisores={emisores.filter((e) => !e.esGenerico)}
+        hoy={hoyISO()}
       />
+
+      <BotonCargarMovil />
     </PageContainer>
   );
 }

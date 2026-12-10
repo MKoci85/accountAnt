@@ -39,3 +39,8 @@ export function sumarMeses(fechaISO: string, meses: number): string {
   const ultimoDia = new Date(Date.UTC(anioNuevo, mesNuevo + 1, 0)).getUTCDate();
   return `${anioNuevo}-${dosDigitos(mesNuevo + 1)}-${dosDigitos(Math.min(dia, ultimoDia))}`;
 }
+
+/** @returns 0 = domingo … 6 = sábado. */
+export function diaDeLaSemana(fechaISO: string): number {
+  return mediodiaUTC(fechaISO).getUTCDay();
+}

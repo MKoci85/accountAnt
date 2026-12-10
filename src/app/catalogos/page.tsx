@@ -44,6 +44,7 @@ export default async function CatalogosPage({
         comprasPorItem={compras}
         similaresDescartados={descartados}
         abrirSimilares={params.similares !== undefined}
+        abrirComercios={params.comercios !== undefined}
       />
     </PageContainer>
   );

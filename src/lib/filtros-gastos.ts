@@ -1,4 +1,4 @@
-import { aISO, mesEnCurso } from "@/lib/formato";
+import { aISO, esFechaISOValida, mesEnCurso } from "@/lib/formato";
 import { sumarDias } from "@/lib/fechas";
 
 /**
@@ -51,13 +51,13 @@ function idOTodos(valor: string | null, todos: string): string {
 }
 
 function fechaOVacia(valor: string | null): string {
-  return valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : "";
+  return valor && esFechaISOValida(valor) ? valor : "";
 }
 
 /** Lee la consulta de la URL; cualquier valor que no se entienda cae en su default. */
 export function consultaDesdeURL(params: URLSearchParams): ConsultaGastos {
-  const desde = fechaOVacia(params.get("desde"));
-  const hasta = fechaOVacia(params.get("hasta"));
+  const leidas = [fechaOVacia(params.get("desde")), fechaOVacia(params.get("hasta"))];
+  const [desde, hasta] = leidas[0] && leidas[1] && leidas[0] > leidas[1] ? leidas.reverse() : leidas;
   const rango = params.get("rango");
   const itemId = enteroPositivo(params.get("item"));
   const porPagina = enteroPositivo(params.get("n"));
@@ -127,8 +127,8 @@ export function limitesDeRango(
       return { desde, hasta: `${desde.slice(0, 7)}-31` };
     }
     case "7d":
-      return { desde: sumarDias(aISO(hoy), -7), hasta: null };
+      return { desde: sumarDias(aISO(hoy), -6), hasta: aISO(hoy) };
     case "30d":
-      return { desde: sumarDias(aISO(hoy), -30), hasta: null };
+      return { desde: sumarDias(aISO(hoy), -29), hasta: aISO(hoy) };
   }
 }

@@ -36,10 +36,13 @@ export function GastosView({
   listado,
   categorias,
   emisores,
+  hoy,
 }: {
   listado: Awaited<ReturnType<typeof listarGastos>>;
   categorias: { id: number; nombre: string }[];
   emisores: { id: number; nombre: string }[];
+  /** Fecha ISO de hoy según el servidor, para los encabezados "Hoy" y "Ayer". */
+  hoy: string;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -293,6 +296,7 @@ export function GastosView({
             <TablaGastos
               gastos={listado.gastos}
               campoFecha={filtros.campoFecha}
+              hoy={hoy}
               combinar={{
                 activo: modoCombinar,
                 seleccionados: seleccionados.map((g) => g.id),

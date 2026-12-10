@@ -35,6 +35,7 @@ export function CatalogosView({
   comprasPorItem,
   similaresDescartados,
   abrirSimilares,
+  abrirComercios,
 }: {
   categorias: Categoria[];
   items: ItemCatalogoConCategoria[];
@@ -43,8 +44,11 @@ export function CatalogosView({
   comprasPorItem: Record<number, number>;
   similaresDescartados: string[];
   abrirSimilares: boolean;
+  abrirComercios: boolean;
 }) {
-  const [tab, setTab] = useState<TabKey>(abrirSimilares ? "items" : "categorias");
+  const [tab, setTab] = useState<TabKey>(
+    abrirSimilares ? "items" : abrirComercios ? "emisores" : "categorias"
+  );
   const [porPagina, setPorPagina] = useState<number>(10);
 
   const gruposSimilares = useMemo(() => {

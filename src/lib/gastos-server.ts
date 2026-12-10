@@ -395,7 +395,7 @@ function condicionDeFiltros(filtros: FiltrosGastos, hoy: Date): SQL | undefined 
   const limites = limitesDeRango(filtros, hoy);
   if (limites) {
     const fecha =
-      filtros.campoFecha === "gasto" ? sql`${gastos.fecha}` : sql`substr(${gastos.creadoEn}, 1, 10)`;
+      filtros.campoFecha === "gasto" ? sql`${gastos.fecha}` : sql`date(${gastos.creadoEn}, 'localtime')`;
     condiciones.push(sql`${fecha} is not null`);
     if (limites.desde) condiciones.push(sql`${fecha} >= ${limites.desde}`);
     if (limites.hasta) condiciones.push(sql`${fecha} <= ${limites.hasta}`);

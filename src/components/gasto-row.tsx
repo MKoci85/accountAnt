@@ -14,7 +14,7 @@ export function GastoRow({
 
   return (
     <TableRow
-      className="cursor-pointer"
+      className="group cursor-pointer border-border/60"
       onClick={() => router.push(`/gastos/${id}`)}
     >
       {children}

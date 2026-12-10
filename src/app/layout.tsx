@@ -36,8 +36,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full">
         <div className="flex min-h-screen">
-          <Nav />
-          <main className="flex-1 pb-20 md:pb-0">
+          <Nav bandeja={bandeja.total} />
+          <main className="min-w-0 flex-1 pb-20 md:pb-0">
             <AvisoBandeja
               total={bandeja.total}
               atrasados={bandeja.bloqueada ? bandeja.atrasados : 0}

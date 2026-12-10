@@ -1,3 +1,5 @@
+import { diaDeLaSemana, sumarDias } from "@/lib/fechas";
+
 const MESES_CORTOS = [
   "ene", "feb", "mar", "abr", "may", "jun",
   "jul", "ago", "sep", "oct", "nov", "dic",
@@ -119,4 +121,19 @@ export function mesEnCurso(hoy: Date = new Date()) {
     desde: aISO(new Date(hoy.getFullYear(), hoy.getMonth(), 1)),
     hasta: aISO(hoy),
   };
+}
+
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+/**
+ * El encabezado de un día en una lista de gastos: "Hoy · martes 9", "Ayer ·
+ * lunes 8" o "domingo 7 dic". Recibe `hoy` en vez de leer el reloj, así el
+ * servidor y el navegador dibujan lo mismo.
+ */
+export function etiquetaDia(fechaISO: string, hoy: string) {
+  const dia = Number(fechaISO.slice(8, 10));
+  const nombre = DIAS_SEMANA[diaDeLaSemana(fechaISO)];
+  if (fechaISO === hoy) return `Hoy · ${nombre} ${dia}`;
+  if (fechaISO === sumarDias(hoy, -1)) return `Ayer · ${nombre} ${dia}`;
+  return `${nombre} ${formatearFechaCorta(fechaISO).replace(/^0/, "")}`;
 }
