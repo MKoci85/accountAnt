@@ -13,27 +13,23 @@ import {
   renombrarConversacion,
   type ResumenConversacion,
 } from "@/app/actions/chat-ia";
-import type { ProveedorDisponibleIA } from "@/app/actions/configuracion";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
+import type { IADisponible } from "@/app/actions/configuracion";
 import { formatearFechaLarga } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 /**
- * La columna de conversaciones del asistente: abrir, crear (eligiendo
- * proveedor y modelo, que quedan fijos para esa conversación), renombrar y
- * borrar.
+ * La columna de conversaciones del asistente: abrir, crear (eligiendo el
+ * modelo, que queda fijo para esa conversación), renombrar y borrar.
  */
 export function ListaConversaciones({
   conversaciones,
   activaId,
-  proveedores,
-  proveedorActivo,
+  ia,
   onCreada,
 }: {
   conversaciones: ResumenConversacion[];
   activaId: number | null;
-  proveedores: ProveedorDisponibleIA[];
-  proveedorActivo: ProveedorIA;
+  ia: IADisponible | null;
   onCreada: (id: number) => void;
 }) {
   const router = useRouter();
@@ -112,8 +108,7 @@ export function ListaConversaciones({
         <DialogoNuevaConversacion
           open
           onOpenChange={setCreando}
-          proveedores={proveedores}
-          proveedorActivo={proveedorActivo}
+          ia={ia}
           onCreada={onCreada}
         />
       )}

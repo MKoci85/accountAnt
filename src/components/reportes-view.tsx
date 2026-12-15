@@ -20,8 +20,7 @@ import {
 } from "@/components/filtros-reporte";
 import { SeccionesReporte } from "@/components/secciones-reporte";
 import { DialogoAnalizarIA } from "@/components/dialogo-analizar-ia";
-import type { ProveedorDisponibleIA } from "@/app/actions/configuracion";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
+import type { IADisponible } from "@/app/actions/configuracion";
 import { hoyISO } from "@/lib/formato";
 import type { Categoria, Emisor, FiltrosReporte } from "@/db/tipos";
 
@@ -29,14 +28,12 @@ export function ReportesView({
   reporteInicial,
   categorias,
   emisores,
-  proveedoresIA,
-  proveedorActivoIA,
+  ia,
 }: {
   reporteInicial: Reporte;
   categorias: Categoria[];
   emisores: Emisor[];
-  proveedoresIA: ProveedorDisponibleIA[];
-  proveedorActivoIA: ProveedorIA;
+  ia: IADisponible | null;
 }) {
   const [periodo, setPeriodo] = useState(() => resolverRango("mes"));
   const [categoriaIds, setCategoriaIds] = useState<number[]>([]);
@@ -130,9 +127,9 @@ export function ReportesView({
             size="sm"
             className="gap-2"
             onClick={() => setAnalizando(true)}
-            disabled={sinDatos || proveedoresIA.length === 0}
+            disabled={sinDatos || ia === null}
             title={
-              proveedoresIA.length === 0
+              ia === null
                 ? "No hay ninguna API key configurada. Cargá una en Ajustes."
                 : "Mandar este reporte al asistente"
             }
@@ -160,8 +157,7 @@ export function ReportesView({
           open
           onOpenChange={setAnalizando}
           filtros={filtros}
-          proveedores={proveedoresIA}
-          proveedorActivo={proveedorActivoIA}
+          ia={ia}
         />
       )}
 

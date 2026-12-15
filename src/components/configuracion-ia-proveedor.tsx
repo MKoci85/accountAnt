@@ -48,16 +48,13 @@ function formatearActualizado(iso: string): string {
 }
 
 /**
- * La ficha de un proveedor de IA en /ajustes: key, modelo, endpoint, modelos
- * de respaldo y cuotas. Cada proveedor guarda lo suyo por separado, así que
- * cambiar de proveedor activo nunca obliga a volver a pegar una key.
+ * La ficha del proveedor de IA en /ajustes: key, modelo, endpoint, modelos de
+ * respaldo y cuotas.
  */
 export function FilaProveedor({
   estado,
-  esActivo,
 }: {
   estado: EstadoProveedorIA;
-  esActivo: boolean;
 }) {
   const config = configDe(estado.proveedor);
   const [apiKey, setApiKey] = useState("");
@@ -198,10 +195,10 @@ export function FilaProveedor({
   function handleProbar() {
     setMensaje(null);
     startPrueba(async () => {
-      const r = await probarConexionIA({
-        proveedor: estado.proveedor,
-        apiKey: apiKey.trim() || undefined,
-      });
+      const r = await probarConexionIA(
+        estado.proveedor,
+        apiKey.trim() || undefined,
+      );
       setMensaje({ ok: r.ok, texto: r.mensaje });
     });
   }
@@ -226,19 +223,10 @@ export function FilaProveedor({
   const urlEsDefault = url.trim() === estado.urlPorDefecto;
 
   return (
-    <div
-      className={`relative flex flex-col gap-2.5 rounded-lg border px-3.5 py-3 ${
-        esActivo ? "border-primary/40 bg-primary/[0.03]" : "border-border/60"
-      }`}
-    >
+    <div className="relative mt-3 flex flex-col gap-2.5 rounded-lg border border-border/60 px-3.5 py-3">
       {probando && <BloqueoIA texto="Probando conexión…" />}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[13px] font-medium">{config.nombre}</span>
-        {esActivo && (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10.5px] font-medium text-primary">
-            activo
-          </span>
-        )}
         <span className="text-[11.5px] text-muted-foreground">
           {estado.guardada ? `key ${estado.enmascarada}` : "sin key"}
         </span>
@@ -318,7 +306,7 @@ export function FilaProveedor({
               </a>
               <span className="text-[11.5px] text-muted-foreground">
                 {modelosSugeridos.length > 0
-                  ? `${modelosSugeridos.length} ${estado.catalogo.calificativo}s · ${formatearActualizado(actualizadoEn)}`
+                  ? `${modelosSugeridos.length} disponibles · ${formatearActualizado(actualizadoEn)}`
                   : "sin sugerencias todavía"}
               </span>
             </div>
@@ -326,14 +314,8 @@ export function FilaProveedor({
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-1">
           <label className="text-[11.5px] text-muted-foreground">
-            Endpoint
-            {estado.proveedor === "gemini" && (
-              <>
-                {" "}
-                — base, se le agrega{" "}
-                <span className="font-mono">/modelo:generateContent</span>
-              </>
-            )}
+            Endpoint — base, se le agrega{" "}
+            <span className="font-mono">/modelo:generateContent</span>
           </label>
           <Input
             value={url}

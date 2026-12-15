@@ -1,6 +1,5 @@
 import {
-  obtenerProveedorIA,
-  obtenerEstadoProveedoresIA,
+  obtenerEstadoIA,
   obtenerLimitadorIA,
   obtenerConfigAvanzada,
   obtenerAjustesBandeja,
@@ -16,8 +15,7 @@ import { PageContainer } from "@/components/page-container";
 export const dynamic = "force-dynamic";
 
 export default async function AjustesPage() {
-  const estados = await obtenerEstadoProveedoresIA();
-  const proveedor = await obtenerProveedorIA();
+  const estadoIA = await obtenerEstadoIA();
   const limitador = await obtenerLimitadorIA();
   const configAvanzada = await obtenerConfigAvanzada();
   const ajustesBandeja = await obtenerAjustesBandeja();
@@ -32,11 +30,7 @@ export default async function AjustesPage() {
         </p>
       </div>
 
-      <ConfiguracionIaDialog
-        proveedorActivo={proveedor}
-        estados={estados}
-        limitador={limitador}
-      />
+      <ConfiguracionIaDialog estado={estadoIA} limitador={limitador} />
 
       <ConfiguracionBandeja ajustes={ajustesBandeja} />
       <ConfiguracionWhatsapp estado={whatsapp} />

@@ -1,6 +1,6 @@
 import { listarCategorias } from "@/app/actions/categorias";
 import { listarEmisores } from "@/app/actions/emisores";
-import { obtenerProveedoresDisponiblesIA } from "@/app/actions/configuracion";
+import { obtenerIADisponible } from "@/app/actions/configuracion";
 import {
   listarEstadosCuenta,
   obtenerBorradorEstadoCuenta,
@@ -15,7 +15,7 @@ export default async function EstadosCuentaPage() {
   const [categorias, emisores, ia, borrador, estados] = await Promise.all([
     listarCategorias(),
     listarEmisores(),
-    obtenerProveedoresDisponiblesIA(),
+    obtenerIADisponible(),
     obtenerBorradorEstadoCuenta(),
     listarEstadosCuenta(),
   ]);
@@ -37,8 +37,7 @@ export default async function EstadosCuentaPage() {
       <EstadoCuentaView
         categorias={categorias}
         emisores={emisores.map(({ id, nombre, ruc }) => ({ id, nombre, ruc }))}
-        proveedoresIA={ia.disponibles}
-        proveedorActivoIA={ia.activo}
+        hayApiKeyIA={ia !== null}
         borradorInicial={borrador}
       />
 

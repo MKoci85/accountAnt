@@ -13,11 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  eleccionInicial,
-  SelectorModeloIA,
-  type EleccionModelo,
-} from "@/components/selector-modelo-ia";
+import { SelectorModeloIA } from "@/components/selector-modelo-ia";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
 import {
   destinosParaReporte,
@@ -25,8 +21,7 @@ import {
   type DestinoPosible,
 } from "@/app/actions/adjuntos-chat";
 import type { FiltrosReporte } from "@/db/tipos";
-import type { ProveedorDisponibleIA } from "@/app/actions/configuracion";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
+import type { IADisponible } from "@/app/actions/configuracion";
 import { formatearFechaLarga } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
@@ -34,14 +29,12 @@ export function DialogoAnalizarIA({
   open,
   onOpenChange,
   filtros,
-  proveedores,
-  proveedorActivo,
+  ia,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   filtros: FiltrosReporte;
-  proveedores: ProveedorDisponibleIA[];
-  proveedorActivo: ProveedorIA;
+  ia: IADisponible | null;
 }) {
   const router = useRouter();
   const { error, isPending, enviar } = useEnvioDialog(
@@ -54,9 +47,7 @@ export function DialogoAnalizarIA({
   } | null>(null);
   const [cargando, startCarga] = useTransition();
   const [destino, setDestino] = useState<"nueva" | number>("nueva");
-  const [eleccion, setEleccion] = useState<EleccionModelo>(() =>
-    eleccionInicial(proveedores, proveedorActivo),
-  );
+  const [modelo, setModelo] = useState(ia?.modelo ?? "");
 
   const claveFiltros = JSON.stringify(filtros);
   useEffect(() => {
@@ -65,7 +56,6 @@ export function DialogoAnalizarIA({
     });
   }, [claveFiltros]);
 
-  const sinProveedores = proveedores.length === 0;
   const elegida =
     typeof destino === "number"
       ? datos?.conversaciones.find((c) => c.id === destino)
@@ -76,11 +66,7 @@ export function DialogoAnalizarIA({
       const { conversacionId } = desenvolver(await prepararReporteParaChat(
         JSON.parse(claveFiltros),
         destino === "nueva"
-          ? {
-              tipo: "nueva",
-              proveedor: eleccion.proveedor,
-              modelo: eleccion.modelo,
-            }
+          ? { tipo: "nueva", modelo }
           : { tipo: "existente", conversacionId: destino },
       ));
       onOpenChange(false);
@@ -104,7 +90,7 @@ export function DialogoAnalizarIA({
           <button
             type="button"
             aria-pressed={destino === "nueva"}
-            disabled={sinProveedores}
+            disabled={ia === null}
             onClick={() => setDestino("nueva")}
             className={cn(
               "flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
@@ -118,7 +104,7 @@ export function DialogoAnalizarIA({
           </button>
 
           {destino === "nueva" &&
-            (sinProveedores ? (
+            (ia === null ? (
               <p className="text-[12px] text-amber-500">
                 No hay ninguna API key configurada. Cargá una en Ajustes para
                 poder usar el asistente.
@@ -126,9 +112,9 @@ export function DialogoAnalizarIA({
             ) : (
               <SelectorModeloIA
                 idPrefijo="analizar"
-                proveedores={proveedores}
-                valor={eleccion}
-                onCambio={setEleccion}
+                ia={ia}
+                valor={modelo}
+                onCambio={setModelo}
                 deshabilitado={isPending}
               />
             ))}
@@ -185,7 +171,7 @@ export function DialogoAnalizarIA({
           <Button
             onClick={handleAnalizar}
             disabled={
-              isPending || cargando || (destino === "nueva" && sinProveedores)
+              isPending || cargando || (destino === "nueva" && ia === null)
             }
           >
             {isPending ? "Preparando…" : "Analizar"}

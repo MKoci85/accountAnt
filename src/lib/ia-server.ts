@@ -5,7 +5,6 @@ import {
   leerApiKeyIA,
   leerModeloIA,
   leerModelosRespaldo,
-  leerProveedorIA,
   leerTpmEfectivo,
 } from "@/lib/config-server";
 import {
@@ -21,10 +20,9 @@ import {
   cadenaDeModelos,
   configDe,
   convieneOtroModelo,
-  esProveedorValido,
   estimarTokensEntrada,
   presupuestoRespuesta,
-  type ProveedorIA,
+  PROVEEDOR_IA,
 } from "@/lib/proveedores-ia";
 import { redactarDatosPersonales } from "@/lib/pdf";
 import {
@@ -158,15 +156,11 @@ async function extraerConIA(
   fuente: FuenteIA,
   prompt: string,
   origen: OrigenUsoIA,
-  proveedorElegido?: ProveedorIA,
 ): Promise<
   | { ok: true; texto: string; aviso?: string }
   | { ok: false; error: string }
 > {
-  if (proveedorElegido !== undefined && !esProveedorValido(proveedorElegido)) {
-    return { ok: false, error: "Proveedor de IA desconocido" };
-  }
-  const proveedor = proveedorElegido ?? (await leerProveedorIA());
+  const proveedor = PROVEEDOR_IA;
   const apiKey = await leerApiKeyIA(proveedor);
   if (!apiKey) {
     return {
@@ -190,7 +184,6 @@ async function extraerConIA(
   }
 
   const tokensEntrada = estimarTokensEntrada(
-    proveedor,
     promptFinal,
     imagen !== undefined,
   );
@@ -212,8 +205,8 @@ async function extraerConIA(
         ok: false,
         error: `La consulta no entra en la cuota por minuto de ${nombre} (${tpm} tokens). ${
           imagen
-            ? "Las fotos cuestan un extra fijo en este proveedor: probá con otro desde el selector."
-            : "Probá con un archivo más corto o cambiá de proveedor en el selector."
+            ? "Revisá el límite de tokens por minuto en Ajustes."
+            : "Probá con un archivo más corto."
         }`,
       };
     }
@@ -271,12 +264,10 @@ async function extraerConIA(
 /**
  * Interpreta un estado de cuenta (texto o imagen) con IA.
  * @param fuente Texto o imagen del estado de cuenta.
- * @param proveedorElegido Proveedor a usar solo para este análisis; sin esto, el activo.
  * @returns Los movimientos extraídos, o el error si la IA no pudo interpretarlo.
  */
 export async function interpretarEstadoCuentaConIA(
   fuente: FuenteIA,
-  proveedorElegido?: ProveedorIA,
 ): Promise<{
   ok: boolean;
   movimientos?: MovimientoEstadoCuenta[];
@@ -287,7 +278,6 @@ export async function interpretarEstadoCuentaConIA(
     fuente,
     PROMPT_EXTRACCION,
     "estado-cuenta",
-    proveedorElegido,
   );
   if (!r.ok) return { ok: false, error: r.error };
 
@@ -405,18 +395,15 @@ function validarTicket(crudo: unknown): TicketCrudo | null {
 /**
  * Interpreta una foto de ticket o nota de pedido con IA: una compra con N ítems.
  * @param fuente Imagen del ticket.
- * @param proveedorElegido Proveedor a usar solo para este análisis; sin esto, el activo.
  * @returns El ticket extraído, o el error si la IA no pudo interpretarlo.
  */
 export async function interpretarTicketConIA(
   fuente: FuenteIA,
-  proveedorElegido?: ProveedorIA,
 ): Promise<{ ok: boolean; ticket?: TicketCrudo; error?: string; aviso?: string }> {
   const r = await extraerConIA(
     fuente,
     PROMPT_EXTRACCION_TICKET,
     "ticket",
-    proveedorElegido,
   );
   if (!r.ok) return { ok: false, error: r.error };
 
@@ -436,18 +423,15 @@ export async function interpretarTicketConIA(
 /**
  * Lee con IA el link de consulta de DGI impreso en un ticket que no trae QR.
  * @param fuente Imagen del ticket.
- * @param proveedorElegido Proveedor a usar solo para esta lectura; sin esto, el activo.
  * @returns El link tal como lo transcribió el modelo, o el error si no lo encontró.
  */
 export async function interpretarLinkCfeConIA(
   fuente: FuenteIA,
-  proveedorElegido?: ProveedorIA,
 ): Promise<{ ok: boolean; link?: string; error?: string; aviso?: string }> {
   const r = await extraerConIA(
     fuente,
     PROMPT_EXTRACCION_LINK,
     "ticket",
-    proveedorElegido,
   );
   if (!r.ok) return { ok: false, error: r.error };
 

@@ -9,10 +9,9 @@ import {
   leerAjuste,
   leerApiKeyIA,
   leerModeloIA,
-  leerProveedorIA,
   leerTpmEfectivo,
 } from "@/lib/config-server";
-import { llamar, type MensajeIA } from "@/lib/ia-cliente";
+import { llamar } from "@/lib/ia-cliente";
 import {
   estadoCuota,
   mensajeEspera,
@@ -24,6 +23,7 @@ import {
   esProveedorValido,
   MIN_TOKENS_RESPUESTA_CHAT,
   presupuestoRespuesta,
+  PROVEEDOR_IA,
   techoRespuestaChat,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
@@ -112,7 +112,7 @@ export async function obtenerConversacion(
 
   const proveedor: ProveedorIA = esProveedorValido(conv.proveedor)
     ? conv.proveedor
-    : await leerProveedorIA();
+    : PROVEEDOR_IA;
 
   const limite = limiteContexto(
     proveedor,
@@ -160,16 +160,18 @@ async function mensajesVivos(conversacionId: number): Promise<MensajeChat[]> {
 }
 
 /**
- * Crea una conversación nueva con el proveedor y modelo elegidos (o los
- * configurados en Ajustes por defecto).
- * @param opciones Proveedor/modelo a fijar para esta conversación.
+ * Crea una conversación nueva con el modelo elegido.
+ * @param modeloElegido Modelo a fijar para esta conversación; sin esto, el de Ajustes.
  * @returns El id de la conversación creada.
  */
-export const crearConversacion = accion(async (opciones?: {
-  proveedor?: string;
-  modelo?: string;
-}): Promise<number> => {
-  const { proveedor, modelo } = await resolverProveedorYModelo(opciones);
+export const crearConversacion = accion(async (modeloElegido?: string): Promise<number> => {
+  const proveedor = PROVEEDOR_IA;
+  if (!(await leerApiKeyIA(proveedor))) {
+    throw new Error(
+      `No hay API key configurada para ${configDe(proveedor).nombre}. Configurala en Ajustes.`,
+    );
+  }
+  const modelo = modeloElegido?.trim() || (await leerModeloIA(proveedor));
   const ahora = new Date().toISOString();
 
   const [fila] = await db
@@ -186,29 +188,6 @@ export const crearConversacion = accion(async (opciones?: {
   revalidatePath("/reportes/asistente");
   return fila.id;
 });
-
-async function resolverProveedorYModelo(opciones?: {
-  proveedor?: string;
-  modelo?: string;
-}): Promise<{ proveedor: ProveedorIA; modelo: string }> {
-  const pedido = opciones?.proveedor?.trim();
-  let proveedor: ProveedorIA;
-  if (pedido) {
-    if (!esProveedorValido(pedido)) {
-      throw new Error(`El proveedor "${pedido}" no existe`);
-    }
-    proveedor = pedido;
-  } else {
-    proveedor = await leerProveedorIA();
-  }
-  if (!(await leerApiKeyIA(proveedor))) {
-    throw new Error(
-      `No hay API key configurada para ${configDe(proveedor).nombre}. Configurala en Ajustes.`,
-    );
-  }
-  const modelo = opciones?.modelo?.trim();
-  return { proveedor, modelo: modelo || (await leerModeloIA(proveedor)) };
-}
 
 export const renombrarConversacion = accion(async (id: number, titulo: string) => {
   const limpio = titulo.trim().slice(0, LARGO_MAX_TITULO);
@@ -324,7 +303,7 @@ export async function enviarMensaje(
     };
   }
 
-  const tokensMensaje = estimarTokensMensaje(proveedor, textoFinal);
+  const tokensMensaje = estimarTokensMensaje(textoFinal);
   const historial = await mensajesVivos(conversacionId);
 
   const tpm = await leerTpmEfectivo(proveedor, conv.modelo);
@@ -339,7 +318,7 @@ export async function enviarMensaje(
   );
 
   const tokensEntrada =
-    podado.tokensEnviados + estimarTokensMensaje(proveedor, PROMPT_SISTEMA_CHAT);
+    podado.tokensEnviados + estimarTokensMensaje(PROMPT_SISTEMA_CHAT);
 
   const maxTokens = presupuestoRespuesta(
     proveedor,
@@ -350,7 +329,7 @@ export async function enviarMensaje(
   if (maxTokens === null) {
     return {
       ok: false,
-      error: `La consulta no entra en la cuota por minuto de ${config.nombre} (${tpm} tokens). Probá con un mensaje más corto, sin reporte adjunto, o cambiá de proveedor en Ajustes y empezá una conversación nueva.`,
+      error: `La consulta no entra en la cuota por minuto de ${config.nombre} (${tpm} tokens). Probá con un mensaje más corto o sin reporte adjunto.`,
       textoDevuelto: pregunta,
     };
   }
@@ -389,8 +368,7 @@ export async function enviarMensaje(
     conv.modelo,
     {
       systemPrompt: PROMPT_SISTEMA_CHAT,
-      mensajes: marcarCorteDeCache(podado.mensajes),
-      cachear: true,
+      mensajes: podado.mensajes.map(({ rol, contenido }) => ({ rol, contenido })),
       timeoutMs: await leerAjuste("iaTimeoutChatMs"),
       reintentos: 1,
     },
@@ -419,7 +397,7 @@ export async function enviarMensaje(
       conversacionId,
       rol: "assistant",
       contenido: limpio,
-      tokensEstimados: estimarTokensMensaje(proveedor, limpio),
+      tokensEstimados: estimarTokensMensaje(limpio),
       creadoEn: respondidoEn,
     })
     .returning();
@@ -476,17 +454,6 @@ export async function enviarMensaje(
 
 function marcarSiCortada(texto: string, truncado: boolean | undefined): string {
   return texto && truncado ? texto + MARCA_RESPUESTA_CORTADA : texto;
-}
-
-function marcarCorteDeCache(
-  mensajes: { rol: "user" | "assistant"; contenido: string }[],
-): MensajeIA[] {
-  const corte = mensajes.length - 2;
-  return mensajes.map((m, i) => ({
-    rol: m.rol,
-    contenido: m.contenido,
-    ...(i === corte ? { cortarCache: true } : {}),
-  }));
 }
 
 function tituloDesde(pregunta: string): string {

@@ -4,41 +4,30 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileUp, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Select } from "@/components/ui/select";
 import { EsperandoIA, BloqueoIA } from "@/components/esperando-ia";
 import { LIMITE_SUBIDA_BYTES, formatearTamano } from "@/lib/subidas";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 
 /**
  * La tarjeta de /estado-cuenta donde se sube el PDF, con la opción de leerlo
- * con IA. Sólo elige el archivo y el proveedor: leerlo y mostrar el resultado
+ * con IA. Sólo elige el archivo: leerlo y mostrar el resultado
  * es de la vista.
  */
 export function SubidaEstadoCuenta({
-  proveedoresIA,
-  proveedorActivoIA,
+  hayApiKeyIA,
   analizando,
   onArchivo,
   error,
   aviso,
   resultado,
 }: {
-  proveedoresIA: { id: ProveedorIA; nombre: string; modelo: string }[];
-  proveedorActivoIA: ProveedorIA;
+  hayApiKeyIA: boolean;
   analizando: boolean;
-  /** @param proveedorIA con qué proveedor leerlo, o `null` para leerlo sin IA. */
-  onArchivo: (archivo: File, proveedorIA: ProveedorIA | null) => void;
+  onArchivo: (archivo: File, conIA: boolean) => void;
   error: string | null;
   aviso: string | null;
   resultado: string | null;
 }) {
-  const hayApiKeyIA = proveedoresIA.length > 0;
   const [usarIA, setUsarIA] = useState(false);
-  const [proveedorIA, setProveedorIA] = useState<ProveedorIA>(
-    proveedoresIA.some((p) => p.id === proveedorActivoIA)
-      ? proveedorActivoIA
-      : (proveedoresIA[0]?.id ?? proveedorActivoIA),
-  );
   const iaHabilitada = usarIA && hayApiKeyIA;
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -75,31 +64,6 @@ export function SubidaEstadoCuenta({
         )}
       </div>
 
-      {iaHabilitada && proveedoresIA.length > 1 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <label htmlFor="proveedor-ia" className="text-[12px] text-muted-foreground">
-            Analizar con
-          </label>
-          <Select
-            id="proveedor-ia"
-            value={proveedorIA}
-            disabled={analizando}
-            onChange={(e) => setProveedorIA(e.target.value as ProveedorIA)}
-            className="h-8 w-auto text-[12.5px]"
-          >
-            {proveedoresIA.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-                {p.id === proveedorActivoIA ? " (predeterminado)" : ""}
-              </option>
-            ))}
-          </Select>
-          <span className="font-mono text-[11px] text-muted-foreground/70">
-            {proveedoresIA.find((p) => p.id === proveedorIA)?.modelo}
-          </span>
-        </div>
-      )}
-
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
@@ -127,7 +91,7 @@ export function SubidaEstadoCuenta({
         onChange={(e) => {
           const archivo = e.target.files?.[0];
           e.target.value = "";
-          if (archivo) onArchivo(archivo, iaHabilitada ? proveedorIA : null);
+          if (archivo) onArchivo(archivo, iaHabilitada);
         }}
       />
       {iaHabilitada && (

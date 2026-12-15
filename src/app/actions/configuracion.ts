@@ -5,13 +5,11 @@ import { revalidatePath } from "next/cache";
 import {
   configDe,
   esProveedorValido,
-  PROVEEDORES,
+  PROVEEDOR_IA,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
 import {
   AJUSTES,
-  CLAVE_API_KEY_LEGACY,
-  CLAVE_PROVEEDOR,
   MAX_CANTIDAD_RESPALDOS,
   borrarConfig,
   cantidadRespaldosPorDefecto,
@@ -37,8 +35,6 @@ import {
   leerLimitadorActivo,
   leerModeloIA,
   leerModelosRespaldo,
-  leerProveedorIA,
-  leerProveedoresConKey,
   leerRpdEfectivo,
   leerTpmEfectivo,
   leerUrlIA,
@@ -47,10 +43,6 @@ import {
   type ValorAjuste,
 } from "@/lib/config-server";
 import { revalidarBandeja } from "@/lib/revalidacion";
-
-export async function obtenerProveedorIA(): Promise<ProveedorIA> {
-  return leerProveedorIA();
-}
 
 function enmascarar(key: string): string {
   const puntos = "•".repeat(Math.max(8, Math.min(key.length - 4, 24)));
@@ -79,83 +71,57 @@ export type EstadoProveedorIA = {
     modelos: string[];
     actualizadoEn: string;
     urlListado: string;
-    calificativo: string;
   } | null;
 };
 
-export async function obtenerEstadoProveedoresIA(): Promise<
-  EstadoProveedorIA[]
-> {
-  const conKey = await leerProveedoresConKey();
-
-  return Promise.all(
-    PROVEEDORES.map(async ({ id }) => {
-      const guardada = conKey.has(id);
-      const key = guardada ? await leerApiKeyIA(id) : null;
-      const modelo = await leerModeloIA(id);
-      const config = configDe(id);
-      return {
-        proveedor: id,
-        guardada: key !== null,
-        enmascarada: key ? enmascarar(key) : null,
-        modelo,
-        modeloPorDefecto: config.modelo,
-        url: (await leerUrlIA(id)) ?? "",
-        urlPorDefecto: config.baseUrl ?? "",
-        tpm: await leerTpmEfectivo(id, modelo),
-        tpmPorDefecto: config.tpmGratuito ?? null,
-        rpd: await leerRpdEfectivo(id),
-        rpdPorDefecto: config.rpdGratuito ?? null,
-        rpmPorDefecto: config.rpmGratuito ?? null,
-        respaldos: await leerModelosRespaldo(id),
-        respaldosPorDefecto: config.modelosRespaldo ?? [],
-        cantidadRespaldos: await leerCantidadRespaldos(id),
-        cantidadRespaldosPorDefecto: cantidadRespaldosPorDefecto(id),
-        maxCantidadRespaldos: MAX_CANTIDAD_RESPALDOS,
-        catalogo: config.catalogo
-          ? {
-              ...((await leerCatalogoModelos(id)) ?? {
-                modelos: [],
-                actualizadoEn: "",
-              }),
-              urlListado: config.catalogo.urlListado,
-              calificativo: config.catalogo.calificativo,
-            }
-          : null,
-      };
-    }),
-  );
+export async function obtenerEstadoIA(): Promise<EstadoProveedorIA> {
+  const proveedor = PROVEEDOR_IA;
+  const config = configDe(proveedor);
+  const key = await leerApiKeyIA(proveedor);
+  const modelo = await leerModeloIA(proveedor);
+  return {
+    proveedor,
+    guardada: key !== null,
+    enmascarada: key ? enmascarar(key) : null,
+    modelo,
+    modeloPorDefecto: config.modelo,
+    url: (await leerUrlIA(proveedor)) ?? "",
+    urlPorDefecto: config.baseUrl ?? "",
+    tpm: await leerTpmEfectivo(proveedor, modelo),
+    tpmPorDefecto: config.tpmGratuito ?? null,
+    rpd: await leerRpdEfectivo(proveedor),
+    rpdPorDefecto: config.rpdGratuito ?? null,
+    rpmPorDefecto: config.rpmGratuito ?? null,
+    respaldos: await leerModelosRespaldo(proveedor),
+    respaldosPorDefecto: config.modelosRespaldo ?? [],
+    cantidadRespaldos: await leerCantidadRespaldos(proveedor),
+    cantidadRespaldosPorDefecto: cantidadRespaldosPorDefecto(proveedor),
+    maxCantidadRespaldos: MAX_CANTIDAD_RESPALDOS,
+    catalogo: config.catalogo
+      ? {
+          ...((await leerCatalogoModelos(proveedor)) ?? {
+            modelos: [],
+            actualizadoEn: "",
+          }),
+          urlListado: config.catalogo.urlListado,
+        }
+      : null,
+  };
 }
 
-export type ProveedorDisponibleIA = {
-  id: ProveedorIA;
-  nombre: string;
+export type IADisponible = {
   modelo: string;
   modelosSugeridos: string[];
 };
 
-export async function obtenerProveedoresDisponiblesIA(): Promise<{
-  activo: ProveedorIA;
-  disponibles: ProveedorDisponibleIA[];
-}> {
-  const conKey = await leerProveedoresConKey();
-  const activo = await leerProveedorIA();
-
-  const disponibles: ProveedorDisponibleIA[] = [];
-  for (const { id, nombre } of PROVEEDORES) {
-    if (!conKey.has(id)) continue;
-    if (!(await leerApiKeyIA(id))) continue;
-    const modelo = await leerModeloIA(id);
-    const catalogo = (await leerCatalogoModelos(id))?.modelos ?? [];
-    disponibles.push({
-      id,
-      nombre,
-      modelo,
-      modelosSugeridos: [...new Set([modelo, ...catalogo])],
-    });
-  }
-
-  return { activo, disponibles };
+/**
+ * @returns El modelo configurado y los sugeridos, o null si no hay API key.
+ */
+export async function obtenerIADisponible(): Promise<IADisponible | null> {
+  if (!(await leerApiKeyIA(PROVEEDOR_IA))) return null;
+  const modelo = await leerModeloIA(PROVEEDOR_IA);
+  const catalogo = (await leerCatalogoModelos(PROVEEDOR_IA))?.modelos ?? [];
+  return { modelo, modelosSugeridos: [...new Set([modelo, ...catalogo])] };
 }
 
 export async function obtenerAjustesBandeja(): Promise<AjustesBandeja> {
@@ -191,7 +157,6 @@ export const guardarApiKeyIA = accion(async (proveedor: ProveedorIA, apiKey: str
   if (!key) throw new Error("La API key no puede estar vacía");
 
   await escribirConfig(claveApiKey(proveedor), key);
-  await limpiarLegacySi(proveedor);
 
   revalidatePath("/ajustes");
   revalidatePath("/estado-cuenta");
@@ -202,16 +167,9 @@ export const borrarApiKeyIA = accion(async (proveedor: ProveedorIA) => {
     throw new Error("Proveedor de IA desconocido");
   }
   await borrarConfig(claveApiKey(proveedor));
-  await limpiarLegacySi(proveedor);
   revalidatePath("/ajustes");
   revalidatePath("/estado-cuenta");
 });
-
-async function limpiarLegacySi(proveedor: ProveedorIA) {
-  if ((await leerProveedorIA()) === proveedor) {
-    await borrarConfig(CLAVE_API_KEY_LEGACY);
-  }
-}
 
 export const guardarModeloIA = accion(async (proveedor: ProveedorIA, modelo: string) => {
   if (!esProveedorValido(proveedor)) {
@@ -269,17 +227,6 @@ export const guardarRpdIA = accion(async (proveedor: ProveedorIA, rpd: number | 
   revalidatePath("/ajustes");
   revalidatePath("/estado-cuenta");
   revalidatePath("/reportes/asistente");
-});
-
-export const guardarProveedorActivoIA = accion(async (proveedor: ProveedorIA) => {
-  if (!esProveedorValido(proveedor)) {
-    throw new Error("Proveedor de IA desconocido");
-  }
-  await leerApiKeyIA(await leerProveedorIA());
-
-  await escribirConfig(CLAVE_PROVEEDOR, proveedor);
-  revalidatePath("/ajustes");
-  revalidatePath("/estado-cuenta");
 });
 
 export type ConfigAvanzada = {
@@ -355,8 +302,8 @@ export const actualizarModelosProveedor = accion(async (
     };
   }
 
-  const apiKey = catalogo.headerApiKey ? await leerApiKeyIA(proveedor) : null;
-  if (catalogo.headerApiKey && !apiKey) {
+  const apiKey = await leerApiKeyIA(proveedor);
+  if (!apiKey) {
     return {
       ok: false,
       mensaje: `${config.nombre} pide la API key para listar sus modelos: guardala primero.`,
@@ -369,9 +316,7 @@ export const actualizarModelosProveedor = accion(async (
     const r = await fetch(catalogo.url, {
       headers: {
         accept: "application/json",
-        ...(catalogo.headerApiKey && apiKey
-          ? { [catalogo.headerApiKey]: apiKey }
-          : {}),
+        [catalogo.headerApiKey]: apiKey,
       },
       cache: "no-store",
       signal: AbortSignal.timeout(await leerAjuste("iaTimeoutMs")),
@@ -407,7 +352,7 @@ export const actualizarModelosProveedor = accion(async (
   if (modelos.length === 0) {
     return {
       ok: false,
-      mensaje: `${config.nombre} no está listando modelos ${catalogo.calificativo}s ahora mismo. Se dejan las sugerencias anteriores.`,
+      mensaje: `${config.nombre} no está listando modelos disponibles ahora mismo. Se dejan las sugerencias anteriores.`,
       modelos: [],
     };
   }
@@ -416,9 +361,7 @@ export const actualizarModelosProveedor = accion(async (
   revalidatePath("/ajustes");
 
   const plural =
-    modelos.length === 1
-      ? `modelo ${catalogo.calificativo}`
-      : `modelos ${catalogo.calificativo}s`;
+    modelos.length === 1 ? "modelo disponible" : "modelos disponibles";
   return {
     ok: true,
     mensaje: `${modelos.length} ${plural} de ${config.nombre}.`,

@@ -21,7 +21,7 @@ export function ConfiguracionEndpointsDialog({
     <SeccionColapsable
       icono={Link2}
       titulo="Endpoints y timeouts"
-      descripcion="No hace falta tocar esto: son los valores con los que la app funciona hoy. Están acá para poder arreglar sin editar código una URL que el proveedor mueva, o un timeout corto para una conexión lenta. El endpoint de cada proveedor de IA se configura arriba, junto a su API key."
+      descripcion="No hace falta tocar esto: son los valores con los que la app funciona hoy. Están acá para poder arreglar sin editar código una URL que el proveedor mueva, o un timeout corto para una conexión lenta. El endpoint de la IA se configura arriba, junto a su API key."
     >
       <div className="flex flex-col gap-4">
         <CampoTexto
@@ -59,7 +59,7 @@ export function ConfiguracionEndpointsDialog({
           sufijo="ms"
           valor={inicial.iaTimeoutMs.valor}
           porDefecto={inicial.iaTimeoutMs.porDefecto}
-          ayuda="Compartido por todos los proveedores. Analizar una foto de un estado de cuenta puede tardar bastante: bajarlo mucho corta consultas que iban a responder."
+          ayuda="Analizar una foto de un estado de cuenta puede tardar bastante: bajarlo mucho corta consultas que iban a responder."
           onGuardar={(v) => guardarAjuste("iaTimeoutMs", v).then(desenvolver)}
         />
         <CampoNumero
@@ -69,13 +69,6 @@ export function ConfiguracionEndpointsDialog({
           porDefecto={inicial.iaTimeoutChatMs.porDefecto}
           ayuda="Separado del anterior porque una respuesta de chat es corta: esperar dos minutos por ella no tiene sentido. Si el proveedor que usás es lento, subilo."
           onGuardar={(v) => guardarAjuste("iaTimeoutChatMs", v).then(desenvolver)}
-        />
-        <CampoTexto
-          etiqueta="HTTP-Referer de OpenRouter"
-          valor={inicial.openRouterReferer.valor}
-          porDefecto={inicial.openRouterReferer.porDefecto}
-          ayuda="OpenRouter lo usa para atribuir el tráfico en tu cuenta. El default apunta a localhost: si servís la app por Tailscale, poné acá esa dirección para que las consultas se atribuyan bien."
-          onGuardar={(v) => guardarAjuste("openRouterReferer", v).then(desenvolver)}
         />
       </div>
     </SeccionColapsable>

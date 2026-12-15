@@ -4,7 +4,6 @@ import { useState } from "react";
 import { ChevronDown, ScanLine } from "lucide-react";
 import { EscanerComprobante } from "@/components/escaner-comprobante";
 import { LectorTicketIA } from "@/components/lector-ticket-ia";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 
 /**
  * La columna de captura del formulario de gasto: el QR y la foto leída por IA.
@@ -15,14 +14,12 @@ import type { ProveedorIA } from "@/lib/proveedores-ia";
 export function PanelCaptura({
   onComprobante,
   onTicketIA,
-  proveedoresIA,
-  proveedorActivoIA,
+  hayApiKeyIA,
   aviso,
 }: {
   onComprobante: React.ComponentProps<typeof EscanerComprobante>["onResuelto"];
   onTicketIA: React.ComponentProps<typeof LectorTicketIA>["onResuelto"];
-  proveedoresIA: { id: ProveedorIA; nombre: string; modelo: string }[];
-  proveedorActivoIA?: ProveedorIA;
+  hayApiKeyIA: boolean;
   /** Qué pasó con la última captura, si hay algo que decir. */
   aviso: string | null;
 }) {
@@ -53,11 +50,7 @@ export function PanelCaptura({
         }
       >
         <EscanerComprobante onResuelto={onComprobante} />
-        <LectorTicketIA
-          proveedoresIA={proveedoresIA}
-          proveedorActivoIA={proveedorActivoIA ?? proveedoresIA[0]?.id ?? "gemini"}
-          onResuelto={onTicketIA}
-        />
+        <LectorTicketIA hayApiKeyIA={hayApiKeyIA} onResuelto={onTicketIA} />
       </div>
       {aviso && (
         <p

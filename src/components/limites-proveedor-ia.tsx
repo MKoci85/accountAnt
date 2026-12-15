@@ -67,10 +67,7 @@ export function LimitesProveedor({
             className="text-[13px] tabular-nums"
           />
           <p className="text-[11.5px] text-muted-foreground">
-            Default: {estado.rpdPorDefecto.toLocaleString("es-UY")}
-            {estado.proveedor === "openrouter" &&
-              " — sube a 1.000 con US$10 de créditos por única vez"}
-            .
+            Default: {estado.rpdPorDefecto.toLocaleString("es-UY")}.
           </p>
         </div>
       )}

@@ -59,7 +59,7 @@ Breaking one of these fails silently or leaks data. The why of each is in the li
 - **Chat history is read `ORDER BY id`**, `mensajesIA` never keeps a `user` turn without its `assistant`, and `PROMPT_SISTEMA_CHAT` is a frozen constant. → [ia.md](docs/ia.md)
 - **Validate a comprobante with DGI before creating its emisor**, and return (don't throw) errors whose message matters. → [qr-cfe.md](docs/qr-cfe.md)
 - **Check generated migrations by hand**: drizzle-kit drops `ON DELETE` on added FK columns and doesn't model triggers. → [modelo-de-datos.md](docs/modelo-de-datos.md)
-- **Anthropic and OpenAI are not in use** (paid); don't configure, test or verify against them. Gemini, Groq and OpenRouter are. → [ia.md](docs/ia.md)
+- **Gemini is the only AI provider**; the others were removed on purpose, don't re-add them. → [ia.md](docs/ia.md)
 - Don't change the palette/typography (`src/app/globals.css`) when doing data-wiring work.
 
 ## Docs
@@ -76,7 +76,7 @@ Each design decision is written once, in one of these:
 | [estado-cuenta.md](docs/estado-cuenta.md) | Card statement import, registry, installments, comercios and aliases |
 | [cuotas.md](docs/cuotas.md) | Purchases paid in installments |
 | [bandeja-whatsapp.md](docs/bandeja-whatsapp.md) | Bandeja de entrada, automatic save, WhatsApp webhook and relay |
-| [ia.md](docs/ia.md) | AI providers, fallbacks, rate limiter, chat assistant |
+| [ia.md](docs/ia.md) | AI provider, fallbacks, rate limiter, chat assistant |
 | [tests.md](docs/tests.md) | What the suite covers and why |
 
 When a change alters one of these decisions, update the doc that holds it.

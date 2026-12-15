@@ -16,7 +16,6 @@ import {
   type LineaEditable,
 } from "@/components/revision-estado-cuenta";
 import { sinCuota } from "@/lib/estado-cuenta";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 import {
   analizarEstadoCuenta,
   analizarEstadoCuentaConIA,
@@ -42,17 +41,14 @@ function textoComercio(descripcion: string) {
 export function EstadoCuentaView({
   categorias,
   emisores,
-  proveedoresIA,
-  proveedorActivoIA,
+  hayApiKeyIA,
   borradorInicial,
 }: {
   categorias: Categoria[];
   emisores: { id: number; nombre: string; ruc: string | null }[];
-  proveedoresIA: { id: ProveedorIA; nombre: string; modelo: string }[];
-  proveedorActivoIA: ProveedorIA;
+  hayApiKeyIA: boolean;
   borradorInicial: BorradorEstadoCuenta | null;
 }) {
-  const hayApiKeyIA = proveedoresIA.length > 0;
   const [analisis, setAnalisis] = useState<AnalisisEstadoCuenta | null>(null);
   const [lineas, setLineas] = useState<LineaEditable[]>([]);
   const [borrador, setBorrador] = useState(borradorInicial);
@@ -147,7 +143,7 @@ export function EstadoCuentaView({
     });
   }
 
-  async function handleArchivo(file: File, proveedorIA: ProveedorIA | null) {
+  async function handleArchivo(file: File, conIA: boolean) {
     if (
       borrador &&
       !window.confirm(
@@ -170,12 +166,11 @@ export function EstadoCuentaView({
         return;
       }
 
-      const conIA = proveedorIA !== null;
-      const resultado = proveedorIA
-        ? await analizarEstadoCuentaConIA(
-            { buffer: await file.arrayBuffer(), nombreArchivo: file.name },
-            proveedorIA,
-          )
+      const resultado = conIA
+        ? await analizarEstadoCuentaConIA({
+            buffer: await file.arrayBuffer(),
+            nombreArchivo: file.name,
+          })
         : await analizarEstadoCuenta(await file.arrayBuffer(), file.name);
 
       if (resultado.errorIA) {
@@ -320,8 +315,7 @@ export function EstadoCuentaView({
   return (
     <div className="flex flex-col gap-5">
       <SubidaEstadoCuenta
-        proveedoresIA={proveedoresIA}
-        proveedorActivoIA={proveedorActivoIA}
+        hayApiKeyIA={hayApiKeyIA}
         analizando={analizando}
         onArchivo={handleArchivo}
         error={error}

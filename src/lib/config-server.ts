@@ -2,13 +2,11 @@ import "server-only";
 
 import { db } from "@/db";
 import { configuracion } from "@/db/schema";
-import { eq, like, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   configDe,
-  esProveedorValido,
   parsearModelosRespaldo,
   respaldosSinPrincipal,
-  PROVEEDOR_POR_DEFECTO,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
 import {
@@ -16,9 +14,6 @@ import {
   MARGEN_SOBREPRECIO_POR_PESO_DEFAULT,
   MESES_VENTANA_PRECIO_REFERENCIA_DEFAULT,
 } from "@/lib/precios-referencia";
-
-export const CLAVE_PROVEEDOR = "ia_proveedor";
-export const CLAVE_API_KEY_LEGACY = "ia_api_key";
 
 const PREFIJO_API_KEY = "ia_api_key_";
 const PREFIJO_MODELO = "ia_modelo_";
@@ -52,43 +47,14 @@ export async function borrarConfig(clave: string) {
   await db.delete(configuracion).where(eq(configuracion.clave, clave));
 }
 
-export async function leerProveedorIA(): Promise<ProveedorIA> {
-  const valor = await leerConfig(CLAVE_PROVEEDOR);
-  return esProveedorValido(valor) ? valor : PROVEEDOR_POR_DEFECTO;
-}
-
-async function migrarKeyLegacy(proveedor: ProveedorIA): Promise<string | null> {
-  const legacy = await leerConfig(CLAVE_API_KEY_LEGACY);
-  if (!legacy) return null;
-  if ((await leerProveedorIA()) !== proveedor) return null;
-
-  db.transaction((tx) => {
-    tx.insert(configuracion)
-      .values({ clave: claveApiKey(proveedor), valor: legacy })
-      .onConflictDoUpdate({
-        target: configuracion.clave,
-        set: { valor: legacy },
-      })
-      .run();
-    tx.delete(configuracion)
-      .where(eq(configuracion.clave, CLAVE_API_KEY_LEGACY))
-      .run();
-  });
-
-  return legacy;
-}
-
 /**
- * Lee la API key del proveedor, migrando la key legacy global si corresponde.
  * @param proveedor proveedor de IA
  * @returns la key, o null si no hay ninguna configurada
  */
 export async function leerApiKeyIA(
   proveedor: ProveedorIA,
 ): Promise<string | null> {
-  const propia = await leerConfig(claveApiKey(proveedor));
-  if (propia) return propia;
-  return migrarKeyLegacy(proveedor);
+  return leerConfig(claveApiKey(proveedor));
 }
 
 export async function leerModeloIA(proveedor: ProveedorIA): Promise<string> {
@@ -273,26 +239,6 @@ export async function escribirRpdEfectivo(
   else await borrarConfig(clave);
 }
 
-export async function leerProveedoresConKey(): Promise<Set<ProveedorIA>> {
-  const filas = await db
-    .select({ clave: configuracion.clave, valor: configuracion.valor })
-    .from(configuracion)
-    .where(like(configuracion.clave, sql`${"ia\\_api\\_key\\_%"} ESCAPE '\\'`));
-
-  const conKey = new Set<ProveedorIA>();
-  for (const { clave, valor } of filas) {
-    if (!valor.trim()) continue;
-    const id = clave.slice(PREFIJO_API_KEY.length);
-    if (esProveedorValido(id)) conKey.add(id);
-  }
-
-  if (await leerConfig(CLAVE_API_KEY_LEGACY)) {
-    conKey.add(await leerProveedorIA());
-  }
-
-  return conKey;
-}
-
 /**
  * Ajustes escalares editables desde `/ajustes`. Agregar uno es agregar una
  * fila: la lectura, la validación al guardar, la revalidación y la carga en
@@ -366,12 +312,6 @@ export const AJUSTES = {
     porDefecto: 45000,
     nombre: "El timeout del chat",
     revalidar: [],
-  },
-  openRouterReferer: {
-    clave: "ia_openrouter_http_referer",
-    porDefecto: "http://localhost:3000",
-    nombre: "El HTTP-Referer",
-    revalidar: ["/estado-cuenta"],
   },
 } as const satisfies Record<
   string,

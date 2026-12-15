@@ -109,9 +109,8 @@ describe("podarHistorial", () => {
 });
 
 describe("limiteContexto", () => {
-  it("usa el default cuando el proveedor no declara TPM", () => {
-    expect(limiteContexto("groq", null)).toBe(LIMITE_CONTEXTO_TOKENS_DEFAULT);
-    expect(limiteContexto("anthropic")).toBe(LIMITE_CONTEXTO_TOKENS_DEFAULT);
+  it("usa el default cuando no hay TPM conocido", () => {
+    expect(limiteContexto("gemini", null)).toBe(LIMITE_CONTEXTO_TOKENS_DEFAULT);
   });
 
   it("nunca devuelve un límite negativo", () => {

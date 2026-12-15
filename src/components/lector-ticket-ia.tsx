@@ -4,9 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { AlertTriangle, Camera, ImageUp, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Select } from "@/components/ui/select";
 import { interpretarTicket } from "@/app/actions/cfe";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 import { EsperandoIA, BloqueoIA } from "@/components/esperando-ia";
 import { capturarVideo, prepararImagen, type ImagenParaIA } from "@/lib/subidas";
 import { VistaCamara } from "@/components/vista-camara";
@@ -15,12 +13,10 @@ import { mensajeDe } from "@/lib/resultado";
 import type { ResultadoTicketIA } from "@/lib/cfe-server";
 
 export function LectorTicketIA({
-  proveedoresIA,
-  proveedorActivoIA,
+  hayApiKeyIA,
   onResuelto,
 }: {
-  proveedoresIA: { id: ProveedorIA; nombre: string; modelo: string }[];
-  proveedorActivoIA: ProveedorIA;
+  hayApiKeyIA: boolean;
   onResuelto: (ticket: ResultadoTicketIA) => void;
 }) {
   const [analizando, setAnalizando] = useState(false);
@@ -28,12 +24,6 @@ export function LectorTicketIA({
   const [resumen, setResumen] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [proveedorIA, setProveedorIA] = useState<ProveedorIA>(
-    proveedoresIA.some((p) => p.id === proveedorActivoIA)
-      ? proveedorActivoIA
-      : (proveedoresIA[0]?.id ?? proveedorActivoIA),
-  );
-
   const camara = useCamara();
 
   async function analizar(obtenerImagen: () => Promise<ImagenParaIA>) {
@@ -42,10 +32,10 @@ export function LectorTicketIA({
     setAviso(null);
     setAnalizando(true);
     try {
-      const r = await interpretarTicket(
-        { tipo: "imagen", ...(await obtenerImagen()) },
-        proveedorIA,
-      );
+      const r = await interpretarTicket({
+        tipo: "imagen",
+        ...(await obtenerImagen()),
+      });
       if (!r.ok || !r.ticket) {
         setError(r.error ?? "No se pudo leer el ticket");
         return;
@@ -79,7 +69,7 @@ export function LectorTicketIA({
     analizar(async () => imagen);
   }
 
-  if (!proveedoresIA.length) {
+  if (!hayApiKeyIA) {
     return (
       <Card className="px-5 py-4.5">
         <div className="mb-1 flex items-center gap-2 text-sm font-semibold">
@@ -107,28 +97,6 @@ export function LectorTicketIA({
         Foto de un ticket o nota de pedido: la IA saca el detalle y completa las
         líneas de abajo para que las revises.
       </p>
-
-      {proveedoresIA.length > 1 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <label htmlFor="proveedor-ticket" className="text-[12px] text-muted-foreground">
-            Analizar con
-          </label>
-          <Select
-            id="proveedor-ticket"
-            value={proveedorIA}
-            disabled={analizando}
-            onChange={(e) => setProveedorIA(e.target.value as ProveedorIA)}
-            className="h-8 w-auto text-[12.5px]"
-          >
-            {proveedoresIA.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombre}
-                {p.id === proveedorActivoIA ? " (predeterminado)" : ""}
-              </option>
-            ))}
-          </Select>
-        </div>
-      )}
 
       {analizando ? (
         <div className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-input bg-muted/40 px-3 py-6 text-center">

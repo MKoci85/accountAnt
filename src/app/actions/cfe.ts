@@ -3,7 +3,6 @@
 import * as cfe from "@/lib/cfe-server";
 import type { RespuestaConsultaCFE } from "@/lib/cfe-server";
 import type { FuenteIA } from "@/lib/ia-server";
-import { esProveedorValido, type ProveedorIA } from "@/lib/proveedores-ia";
 import { revalidarCatalogos } from "@/lib/revalidacion";
 
 /**
@@ -27,14 +26,10 @@ export async function consultarCFE(qrTexto: string): Promise<RespuestaConsultaCF
  * Lee con IA la foto de un ticket sin QR y devuelve sus ítems ya resueltos
  * contra el catálogo, listos para precargar el formulario.
  * @param fuente Imagen o texto del ticket.
- * @param proveedor Proveedor de IA a usar; sin esto, el activo.
  */
-export async function interpretarTicket(fuente: FuenteIA, proveedor?: ProveedorIA) {
+export async function interpretarTicket(fuente: FuenteIA) {
   if (fuente?.tipo !== "imagen" && fuente?.tipo !== "texto") {
     return { ok: false, error: "No llegó la foto del ticket." };
   }
-  if (proveedor !== undefined && !esProveedorValido(proveedor)) {
-    return { ok: false, error: "Proveedor de IA desconocido." };
-  }
-  return cfe.interpretarTicket(fuente, proveedor);
+  return cfe.interpretarTicket(fuente);
 }

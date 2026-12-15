@@ -3,15 +3,11 @@
 import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useOptimistic, useState, useTransition } from "react";
 import { Sparkles, AlertTriangle } from "lucide-react";
-import { Select } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SeccionColapsable } from "@/components/seccion-colapsable";
 import {
   guardarLimitadorIA,
-  guardarProveedorActivoIA,
   type EstadoProveedorIA,
 } from "@/app/actions/configuracion";
-import { PROVEEDORES, configDe, type ProveedorIA } from "@/lib/proveedores-ia";
 import {
   FilaProveedor,
   MensajeLinea,
@@ -19,48 +15,20 @@ import {
 } from "@/components/configuracion-ia-proveedor";
 
 /**
- * El proveedor activo y el limitador se muestran con `useOptimistic` sobre las
- * props: cambian apenas se tocan, y al terminar la action valen lo que diga el
- * servidor (las dos actions revalidan /ajustes), así que un error vuelve solo
- * al valor guardado. Las pestañas son controladas: con `defaultValue` atado
- * al proveedor activo, cambiarlo le pasaba otro default a un `Tabs` ya
- * montado, y Base UI se quejaba en la consola.
+ * El limitador se muestra con `useOptimistic` sobre las props: cambia apenas se
+ * toca, y al terminar la action vale lo que diga el servidor, así que un error
+ * vuelve solo al valor guardado.
  */
 export function ConfiguracionIaDialog({
-  proveedorActivo: proveedorGuardado,
-  estados,
+  estado,
   limitador: limitadorGuardado,
 }: {
-  proveedorActivo: ProveedorIA;
-  estados: EstadoProveedorIA[];
+  estado: EstadoProveedorIA;
   limitador: boolean;
 }) {
   const [limitador, mostrarLimitador] = useOptimistic(limitadorGuardado);
   const [guardandoLimitador, startLimitador] = useTransition();
-  const [proveedorActivo, mostrarProveedor] = useOptimistic(proveedorGuardado);
   const [mensajeGlobal, setMensajeGlobal] = useState<Mensaje | null>(null);
-  const [cambiandoActivo, startCambioActivo] = useTransition();
-  const [pestana, setPestana] = useState<ProveedorIA>(proveedorGuardado);
-
-  function handleCambiarActivo(proveedor: ProveedorIA) {
-    setMensajeGlobal(null);
-    setPestana(proveedor);
-    startCambioActivo(async () => {
-      mostrarProveedor(proveedor);
-      try {
-        desenvolver(await guardarProveedorActivoIA(proveedor));
-        setMensajeGlobal({
-          ok: true,
-          texto: `Proveedor activo: ${configDe(proveedor).nombre}.`,
-        });
-      } catch (e) {
-        setMensajeGlobal({
-          ok: false,
-          texto: mensajeDe(e, "No se pudo cambiar"),
-        });
-      }
-    });
-  }
 
   function handleLimitador(activo: boolean) {
     setMensajeGlobal(null);
@@ -77,8 +45,6 @@ export function ConfiguracionIaDialog({
     });
   }
 
-  const estadoActivo = estados.find((e) => e.proveedor === proveedorActivo);
-
   return (
     <SeccionColapsable
       icono={Sparkles}
@@ -86,29 +52,7 @@ export function ConfiguracionIaDialog({
       descripcion="Opcional. El estado de cuenta se lee con un parser propio; la IA es una red de seguridad por si aparece un formato distinto. Antes de cualquier consulta se quitan el número de tarjeta y los datos de contacto."
       abiertaPorDefecto
     >
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-muted-foreground">
-          Proveedor activo
-        </label>
-        <Select
-          value={proveedorActivo}
-          disabled={cambiandoActivo}
-          onChange={(e) => handleCambiarActivo(e.target.value as ProveedorIA)}
-          className="text-[13px]"
-        >
-          {PROVEEDORES.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.nombre}
-            </option>
-          ))}
-        </Select>
-        <p className="text-[11.5px] text-muted-foreground">
-          El que se usa al analizar en Importar. Las keys de los demás quedan
-          guardadas.
-        </p>
-      </div>
-
-      <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-lg border border-border/60 px-3 py-2.5">
+      <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/60 px-3 py-2.5">
         <input
           type="checkbox"
           checked={limitador}
@@ -122,19 +66,19 @@ export function ConfiguracionIaDialog({
           </span>
           <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
             Cuenta consultas por minuto y por día, y tokens por minuto, contra
-            los límites de cada proveedor: así una consulta que el proveedor iba
+            los límites del proveedor: así una consulta que el proveedor iba
             a rechazar no se gasta. Desactivarlo saca el freno pero el consumo
             se sigue contando.
           </span>
         </span>
       </label>
 
-      {estadoActivo && !estadoActivo.guardada && (
+      {!estado.guardada && (
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <p className="text-[12px] text-muted-foreground">
-            El proveedor activo no tiene API key configurada: el análisis con IA
-            no aparece en Importar hasta que cargues una acá abajo.
+            No hay API key configurada: las funciones con IA no están
+            disponibles hasta que cargues una acá abajo.
           </p>
         </div>
       )}
@@ -143,35 +87,7 @@ export function ConfiguracionIaDialog({
         <MensajeLinea mensaje={mensajeGlobal} className="mt-3" />
       )}
 
-      <Tabs
-        value={pestana}
-        onValueChange={(valor) => setPestana(valor as ProveedorIA)}
-        className="mt-5"
-      >
-        <TabsList variant="line" className="flex-wrap">
-          {estados.map((estado) => (
-            <TabsTrigger key={estado.proveedor} value={estado.proveedor}>
-              {configDe(estado.proveedor).nombre}
-              {estado.proveedor === proveedorActivo && (
-                <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary" />
-              )}
-              {!estado.guardada && (
-                <span className="ml-1 text-[10.5px] text-muted-foreground">
-                  sin key
-                </span>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {estados.map((estado) => (
-          <TabsContent key={estado.proveedor} value={estado.proveedor}>
-            <FilaProveedor
-              estado={estado}
-              esActivo={estado.proveedor === proveedorActivo}
-            />
-          </TabsContent>
-        ))}
-      </Tabs>
+      <FilaProveedor estado={estado} />
     </SeccionColapsable>
   );
 }

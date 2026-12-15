@@ -1,13 +1,4 @@
-export type ProveedorIA =
-  "anthropic" | "gemini" | "openai" | "groq" | "openrouter";
-
-type FormatoIA = "anthropic" | "gemini" | "openai-compatible";
-
-type ModeloCatalogo = {
-  id?: unknown;
-  pricing?: { prompt?: unknown };
-  architecture?: { output_modalities?: unknown };
-};
+export type ProveedorIA = "gemini";
 
 type ModeloGemini = {
   name?: unknown;
@@ -22,26 +13,6 @@ function filasDe<T>(json: unknown, campo: string): T[] | null {
 
 function soloIds(ids: unknown[]): string[] {
   return ids.filter((id): id is string => typeof id === "string" && id.length > 0);
-}
-
-/**
- * Modelos gratuitos de chat del listado público de OpenRouter.
- * @param json respuesta de `/models`.
- * @returns ids de los modelos gratuitos que sólo emiten texto, o `null` si el formato no es el esperado.
- */
-export function modelosGratuitosOpenRouter(json: unknown): string[] | null {
-  const filas = filasDe<ModeloCatalogo>(json, "data");
-  if (!filas) return null;
-  return soloIds(
-    filas
-      .filter((m) => {
-        if (m?.pricing?.prompt !== "0") return false;
-        const salidas = m.architecture?.output_modalities;
-        if (!Array.isArray(salidas)) return true;
-        return salidas.length === 1 && salidas[0] === "text";
-      })
-      .map((m) => m.id),
-  );
 }
 
 const GEMINI_NO_CONVERSACIONAL =
@@ -141,26 +112,19 @@ export type ConfigProveedor = {
   id: ProveedorIA;
   nombre: string;
   modelo: string;
-  formato: FormatoIA;
   baseUrl?: string;
-  headersExtra?: Record<string, string>;
-  refererConfigurable?: boolean;
-  campoMaxTokens?: "max_tokens" | "max_completion_tokens";
   tpmGratuito?: number;
   rpmGratuito?: number;
   rpdGratuito?: number;
-  tokensPorImagen?: number;
   maxTokensChat?: number;
   nivelRazonamiento?: "minimal" | "low" | "medium" | "high";
-  soportaCache?: boolean;
   avisoChat?: string;
   avisoPrivacidad?: string;
   modelosRespaldo?: string[];
   catalogo?: {
     url: string;
     urlListado: string;
-    headerApiKey?: string;
-    calificativo: "gratuito" | "disponible";
+    headerApiKey: string;
     modelos: (json: unknown) => string[] | null;
   };
   urlKeys?: string;
@@ -168,19 +132,9 @@ export type ConfigProveedor = {
 
 export const PROVEEDORES: ConfigProveedor[] = [
   {
-    id: "anthropic",
-    nombre: "Anthropic (Claude)",
-    modelo: "claude-haiku-4-5",
-    formato: "anthropic",
-    baseUrl: "https://api.anthropic.com/v1/messages",
-    soportaCache: true,
-    urlKeys: "https://console.anthropic.com/settings/keys",
-  },
-  {
     id: "gemini",
     nombre: "Google (Gemini)",
     modelo: "gemini-3.6-flash",
-    formato: "gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
     rpmGratuito: 10,
     rpdGratuito: 250,
@@ -192,7 +146,6 @@ export const PROVEEDORES: ConfigProveedor[] = [
       url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
       urlListado: "https://ai.google.dev/gemini-api/docs/models",
       headerApiKey: "x-goog-api-key",
-      calificativo: "disponible",
       modelos: modelosDeGemini,
     },
     avisoPrivacidad:
@@ -201,54 +154,12 @@ export const PROVEEDORES: ConfigProveedor[] = [
       "Free tier: 250 mensajes por día. El contenido puede usarse para entrenar (ver aviso de privacidad).",
     urlKeys: "https://aistudio.google.com/apikey",
   },
-  {
-    id: "openai",
-    nombre: "OpenAI",
-    modelo: "gpt-4o-mini",
-    formato: "openai-compatible",
-    baseUrl: "https://api.openai.com/v1/chat/completions",
-    campoMaxTokens: "max_completion_tokens",
-    urlKeys: "https://platform.openai.com/api-keys",
-  },
-  {
-    id: "groq",
-    nombre: "Groq",
-    modelo: "qwen/qwen3.6-27b",
-    formato: "openai-compatible",
-    baseUrl: "https://api.groq.com/openai/v1/chat/completions",
-    tpmGratuito: 8000,
-    rpmGratuito: 30,
-    rpdGratuito: 1000,
-    tokensPorImagen: 2048,
-    avisoChat:
-      "El límite de 8.000 tokens por minuto de Groq no alcanza para conversar con un reporte adjunto. Sirve para consultas cortas. Varía por modelo: si el tuyo admite más, el techo real es mayor que el que muestra la app.",
-    urlKeys: "https://console.groq.com/keys",
-  },
-  {
-    id: "openrouter",
-    nombre: "OpenRouter",
-    modelo: "google/gemma-4-31b-it:free",
-    formato: "openai-compatible",
-    baseUrl: "https://openrouter.ai/api/v1/chat/completions",
-    headersExtra: { "X-Title": "control-gastos" },
-    refererConfigurable: true,
-    rpmGratuito: 20,
-    rpdGratuito: 50,
-    avisoPrivacidad:
-      "Los modelos gratuitos (:free) de OpenRouter pueden enrutarse a proveedores que entrenan con el contenido. Se desactiva en la cuenta de OpenRouter (Settings → Privacy).",
-    avisoChat:
-      "Los modelos :free permiten 50 mensajes por día (1.000 si comprás US$10 de créditos por única vez). El catálogo gratuito rota seguido: si el modelo deja de existir vas a ver un error 404.",
-    catalogo: {
-      url: "https://openrouter.ai/api/v1/models",
-      urlListado: "https://openrouter.ai/models?max_price=0",
-      calificativo: "gratuito",
-      modelos: modelosGratuitosOpenRouter,
-    },
-    urlKeys: "https://openrouter.ai/keys",
-  },
 ];
 
-export const PROVEEDOR_POR_DEFECTO: ProveedorIA = "anthropic";
+/** El proveedor con el que se hacen las lecturas y se crean las conversaciones. */
+export const PROVEEDOR_IA: ProveedorIA = "gemini";
+
+const TOKENS_POR_IMAGEN = 2048;
 
 export const MAX_TOKENS_RESPUESTA = 8192;
 export const MIN_TOKENS_RESPUESTA = 2000;
@@ -293,19 +204,15 @@ export function presupuestoRespuesta(
 
 /**
  * Estima los tokens de entrada de un mensaje.
- * @param proveedor proveedor de IA activo.
  * @param texto contenido a enviar.
  * @param conImagen si el mensaje incluye una imagen.
  * @returns tokens de entrada estimados.
  */
 export function estimarTokensEntrada(
-  proveedor: ProveedorIA,
   texto: string,
   conImagen: boolean,
 ): number {
-  const { tokensPorImagen } = configDe(proveedor);
-  const textoTokens = Math.ceil(texto.length / 3.5);
-  return textoTokens + (conImagen ? (tokensPorImagen ?? 2048) : 0);
+  return Math.ceil(texto.length / 3.5) + (conImagen ? TOKENS_POR_IMAGEN : 0);
 }
 
 /**

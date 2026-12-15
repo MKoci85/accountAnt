@@ -28,23 +28,20 @@ import {
   reutilizarAdjunto,
 } from "@/app/actions/adjuntos-chat";
 import type { ResumenAdjunto } from "@/lib/adjuntos-chat-server";
-import type { ProveedorDisponibleIA } from "@/app/actions/configuracion";
+import type { IADisponible } from "@/app/actions/configuracion";
 import type { EstadoCuota } from "@/lib/limitador-ia";
 import { separarReporteAdjunto, UMBRAL_AVISO_CONTEXTO } from "@/lib/chat-ia";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 import { mesEnCurso } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 export function ChatIAView({
   conversaciones,
   conversacionActiva,
-  proveedores,
-  proveedorActivo,
+  ia,
 }: {
   conversaciones: ResumenConversacion[];
   conversacionActiva: ConversacionCompleta | null;
-  proveedores: ProveedorDisponibleIA[];
-  proveedorActivo: ProveedorIA;
+  ia: IADisponible | null;
 }) {
   const router = useRouter();
 
@@ -53,8 +50,7 @@ export function ChatIAView({
       <ListaConversaciones
         conversaciones={conversaciones}
         activaId={conversacionActiva?.id ?? null}
-        proveedores={proveedores}
-        proveedorActivo={proveedorActivo}
+        ia={ia}
         onCreada={(id) => router.push(`/reportes/asistente/${id}`)}
       />
 
@@ -251,8 +247,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
             Se agotó la cuota diaria de este proveedor
             {cuota.limiteDiario !== null &&
               ` (${cuota.limiteDiario.toLocaleString("es-UY")} consultas por día)`}
-            . Esperar no alcanza: vuelve mañana, o podés empezar una conversación
-            nueva con otro proveedor desde Ajustes.
+            . Se renueva mañana.
           </p>
         )}
         {aviso && (

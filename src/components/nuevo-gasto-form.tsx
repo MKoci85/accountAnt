@@ -38,7 +38,6 @@ import {
 import { useLineasGasto } from "@/hooks/use-lineas-gasto";
 import { useReferenciasPrecio } from "@/hooks/use-referencias-precio";
 import { useAvisoSalida } from "@/hooks/use-aviso-salida";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 import type {
   Categoria,
   Emisor,
@@ -103,8 +102,7 @@ export function NuevoGastoForm({
   gastoInicial,
   revision,
   entranteInicial,
-  proveedoresIA = [],
-  proveedorActivoIA,
+  hayApiKeyIA = false,
   umbralCuotas,
 }: {
   categorias: Categoria[];
@@ -112,8 +110,7 @@ export function NuevoGastoForm({
   revision?: RevisionImportacion;
   /** Comprobante de la bandeja de entrada con el que se precarga el gasto. */
   entranteInicial?: EntranteParaRevision;
-  proveedoresIA?: { id: ProveedorIA; nombre: string; modelo: string }[];
-  proveedorActivoIA?: ProveedorIA;
+  hayApiKeyIA?: boolean;
   /** Desde este total, al guardar un gasto nuevo se pregunta si fue en cuotas. */
   umbralCuotas?: number;
 }) {
@@ -381,8 +378,7 @@ export function NuevoGastoForm({
         <PanelCaptura
           onComprobante={handleComprobanteResuelto}
           onTicketIA={handleTicketIAResuelto}
-          proveedoresIA={proveedoresIA}
-          proveedorActivoIA={proveedorActivoIA}
+          hayApiKeyIA={hayApiKeyIA}
           aviso={avisoCaptura}
         />
       )}

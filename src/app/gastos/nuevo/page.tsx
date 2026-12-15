@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { listarCategorias } from "@/app/actions/categorias";
-import { obtenerProveedoresDisponiblesIA } from "@/app/actions/configuracion";
+import { obtenerIADisponible } from "@/app/actions/configuracion";
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ export default async function NuevoGastoPage({
   const entranteId = Number((await searchParams).entrante);
   const [categorias, ia, bandeja, entrante, umbralCuotas] = await Promise.all([
     listarCategorias(),
-    obtenerProveedoresDisponiblesIA(),
+    obtenerIADisponible(),
     obtenerResumenBandeja(),
     Number.isInteger(entranteId) && entranteId > 0
       ? obtenerEntranteParaRevision(entranteId)
@@ -66,8 +66,7 @@ export default async function NuevoGastoPage({
       ) : (
         <NuevoGastoForm
           categorias={categorias}
-          proveedoresIA={ia.disponibles}
-          proveedorActivoIA={ia.activo}
+          hayApiKeyIA={ia !== null}
           entranteInicial={entrante ?? undefined}
           umbralCuotas={umbralCuotas}
         />

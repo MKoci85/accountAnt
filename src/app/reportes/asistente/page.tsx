@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { listarConversaciones } from "@/app/actions/chat-ia";
-import { obtenerProveedoresDisponiblesIA } from "@/app/actions/configuracion";
+import { obtenerIADisponible } from "@/app/actions/configuracion";
 import { ChatIAView } from "@/components/chat-ia-view";
 import { PageContainer } from "@/components/page-container";
 
 export const dynamic = "force-dynamic";
 
 export default async function AsistentePage() {
-  const [conversaciones, proveedores] = await Promise.all([
+  const [conversaciones, ia] = await Promise.all([
     listarConversaciones(),
-    obtenerProveedoresDisponiblesIA(),
+    obtenerIADisponible(),
   ]);
 
   return (
@@ -18,8 +18,7 @@ export default async function AsistentePage() {
       <ChatIAView
         conversaciones={conversaciones}
         conversacionActiva={null}
-        proveedores={proveedores.disponibles}
-        proveedorActivo={proveedores.activo}
+        ia={ia}
       />
     </PageContainer>
   );
@@ -36,9 +35,8 @@ export function Encabezado() {
         <span className="font-medium text-foreground">Asistente</span>
       </div>
       <p className="mt-1.5 text-sm text-muted-foreground">
-        Conversá sobre tus gastos con el proveedor de IA que elijas al empezar
-        cada conversación. Adjuntale un reporte para que razone sobre esos
-        números.
+        Conversá sobre tus gastos con el modelo de IA que elijas al empezar cada
+        conversación. Adjuntale un reporte para que razone sobre esos números.
       </p>
     </div>
   );

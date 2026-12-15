@@ -90,11 +90,8 @@ export function limpiarRespuestaChat(texto: string): string {
   return limpio;
 }
 
-export function estimarTokensMensaje(
-  proveedor: ProveedorIA,
-  contenido: string,
-): number {
-  return estimarTokensEntrada(proveedor, contenido, false);
+export function estimarTokensMensaje(contenido: string): number {
+  return estimarTokensEntrada(contenido, false);
 }
 
 type MensajeHistorial = {

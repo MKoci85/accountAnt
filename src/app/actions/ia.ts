@@ -11,7 +11,6 @@ import {
   leerCatalogoModelos,
   leerModeloIA,
   leerCantidadRespaldos,
-  leerProveedorIA,
   leerRespaldosSinRecortar,
 } from "@/lib/config-server";
 import {
@@ -38,18 +37,18 @@ export type { ImagenAdjunta };
 
 /**
  * Prueba la conexión con un proveedor de IA con un prompt trivial.
- * @param override Proveedor/API key a probar en vez de los guardados.
+ * @param proveedor Proveedor a probar.
+ * @param apiKeyNueva API key a probar en vez de la guardada.
  * @returns Si la conexión funcionó, con un mensaje descriptivo.
  */
-export async function probarConexionIA(override?: {
-  proveedor: ProveedorIA;
-  apiKey?: string;
-}): Promise<{ ok: boolean; mensaje: string }> {
-  if (override && !esProveedorValido(override.proveedor)) {
+export async function probarConexionIA(
+  proveedor: ProveedorIA,
+  apiKeyNueva?: string,
+): Promise<{ ok: boolean; mensaje: string }> {
+  if (!esProveedorValido(proveedor)) {
     return { ok: false, mensaje: "Proveedor de IA desconocido" };
   }
-  const proveedor = override?.proveedor ?? (await leerProveedorIA());
-  const apiKey = override?.apiKey?.trim() || (await leerApiKeyIA(proveedor));
+  const apiKey = apiKeyNueva?.trim() || (await leerApiKeyIA(proveedor));
   if (!apiKey) return { ok: false, mensaje: "No hay API key configurada" };
 
   const modelo = await leerModeloIA(proveedor);
@@ -235,9 +234,8 @@ export const guardarCantidadRespaldosIA = accion(async (
 /**
  * Lee con IA el link de consulta de DGI impreso en un ticket que no trae QR.
  * @param fuente Imagen del ticket.
- * @param proveedorElegido Proveedor a usar solo para esta lectura; sin esto, el activo.
  * @returns El link tal como lo transcribió el modelo, o el error si no lo encontró.
  */
-export async function interpretarLinkCfeConIA(fuente: FuenteIA, proveedorElegido?: ProveedorIA) {
-  return lecturas.interpretarLinkCfeConIA(fuente, proveedorElegido);
+export async function interpretarLinkCfeConIA(fuente: FuenteIA) {
+  return lecturas.interpretarLinkCfeConIA(fuente);
 }

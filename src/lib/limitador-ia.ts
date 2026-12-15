@@ -184,7 +184,7 @@ export function mensajeEspera(
   modelo: string,
 ): string {
   if (estado.agotadoHastaManana) {
-    return `Se agotó la cuota diaria de ${proveedorNombre} (${estado.limiteDiario} consultas por día). Esperar no alcanza: hay que esperar a mañana o cambiar de proveedor en Ajustes. Si comprás créditos, podés subir el límite diario ahí mismo.`;
+    return `Se agotó la cuota diaria de ${proveedorNombre} (${estado.limiteDiario} consultas por día). Se renueva mañana. Si tu plan admite más, podés subir el límite diario en Ajustes.`;
   }
 
   const seg = Math.ceil(estado.esperaMs / 1000);

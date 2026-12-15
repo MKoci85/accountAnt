@@ -8,8 +8,8 @@ import { db } from "@/db";
 import { conversacionesIA, reportesAdjuntos } from "@/db/schema";
 import { exportarReporteJSON } from "@/app/actions/reportes";
 import type { FiltrosReporte } from "@/db/tipos";
-import { leerProveedorIA, leerTpmEfectivo } from "@/lib/config-server";
-import { configDe, esProveedorValido, type ProveedorIA } from "@/lib/proveedores-ia";
+import { leerTpmEfectivo } from "@/lib/config-server";
+import { esProveedorValido, PROVEEDOR_IA, type ProveedorIA } from "@/lib/proveedores-ia";
 import { estimarTokensMensaje, limiteContexto } from "@/lib/chat-ia";
 import { crearConversacion } from "@/app/actions/chat-ia";
 import {
@@ -20,14 +20,13 @@ import {
 } from "@/lib/adjuntos-chat-server";
 
 export type DestinoAnalisis =
-  | { tipo: "nueva"; proveedor?: string; modelo?: string }
+  | { tipo: "nueva"; modelo?: string }
   | { tipo: "existente"; conversacionId: number };
 
 export type DestinoPosible = {
   id: number;
   titulo: string;
   modelo: string;
-  proveedorNombre: string;
   actualizadaEn: string;
   tokensReporte: number;
   entra: boolean;
@@ -35,7 +34,8 @@ export type DestinoPosible = {
 
 /**
  * Calcula, para el reporte que se está por exportar desde /reportes, cuánto
- * ocuparía en cada conversación existente.
+ * ocuparía en cada conversación existente. Las de un proveedor que la app ya no
+ * tiene no se ofrecen: se pueden leer, pero no seguir.
  * @param filtros Filtros del reporte a exportar.
  * @returns La etiqueta del recorte, su tamaño en caracteres y en qué conversaciones entra.
  */
@@ -50,21 +50,18 @@ export async function destinosParaReporte(filtros: FiltrosReporte): Promise<{
     .from(conversacionesIA)
     .orderBy(desc(conversacionesIA.actualizadaEn));
 
+  const tokensReporte = estimarTokensMensaje(json);
+  const continuables = filas.filter((c) => esProveedorValido(c.proveedor));
   const conversaciones = await Promise.all(
-    filas.map(async (c): Promise<DestinoPosible> => {
-      const proveedor: ProveedorIA = esProveedorValido(c.proveedor)
-        ? c.proveedor
-        : await leerProveedorIA();
-      const tokensReporte = estimarTokensMensaje(proveedor, json);
+    continuables.map(async (c): Promise<DestinoPosible> => {
       const limite = limiteContexto(
-        proveedor,
-        await leerTpmEfectivo(proveedor, c.modelo),
+        PROVEEDOR_IA,
+        await leerTpmEfectivo(PROVEEDOR_IA, c.modelo),
       );
       return {
         id: c.id,
         titulo: c.titulo,
         modelo: c.modelo,
-        proveedorNombre: configDe(proveedor).nombre,
         actualizadaEn: c.actualizadaEn,
         tokensReporte,
         entra: tokensReporte <= limite,
@@ -92,10 +89,7 @@ export const prepararReporteParaChat = accion(async (
 ): Promise<{ conversacionId: number; adjunto: ResumenAdjunto }> => {
   const conversacionId =
     destino.tipo === "nueva"
-      ? desenvolver(await crearConversacion({
-          proveedor: destino.proveedor,
-          modelo: destino.modelo,
-        }))
+      ? desenvolver(await crearConversacion(destino.modelo))
       : destino.conversacionId;
 
   const [conv] = await db
@@ -107,7 +101,7 @@ export const prepararReporteParaChat = accion(async (
 
   const proveedor: ProveedorIA = esProveedorValido(conv.proveedor)
     ? conv.proveedor
-    : await leerProveedorIA();
+    : PROVEEDOR_IA;
 
   const json = await exportarReporteJSON(filtros);
   const ahora = new Date().toISOString();
@@ -121,7 +115,7 @@ export const prepararReporteParaChat = accion(async (
       json,
       etiqueta: await describirRecorte(filtros),
       filtros: JSON.stringify(filtros),
-      tokensEstimados: estimarTokensMensaje(proveedor, json),
+      tokensEstimados: estimarTokensMensaje(json),
       pendiente: true,
       creadoEn: ahora,
     })
@@ -188,7 +182,7 @@ export const reutilizarAdjunto = accion(async (
   const proveedor: ProveedorIA =
     conv && esProveedorValido(conv.proveedor)
       ? conv.proveedor
-      : await leerProveedorIA();
+      : PROVEEDOR_IA;
 
   return {
     id: fila.id,

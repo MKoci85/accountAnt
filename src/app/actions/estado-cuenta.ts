@@ -13,7 +13,6 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { parsearEstadoCuenta } from "@/lib/estado-cuenta";
 import { interpretarEstadoCuentaConIA, type FuenteIA } from "@/lib/ia-server";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 import {
   analizarPdf,
   descartarSinImportar,
@@ -80,12 +79,10 @@ export const descartarBorradorEstadoCuenta = accion(async () => {
  * parser por coordenadas no entiende) y coteja los movimientos resultantes
  * contra los gastos ya cargados.
  * @param fuente Buffer del PDF.
- * @param proveedor Proveedor de IA elegido; sin esto, el activo.
  * @returns El mismo análisis que `analizarEstadoCuenta`, más `errorIA` si la IA falló y `aviso` si respondió un modelo de respaldo.
  */
 export async function analizarEstadoCuentaConIA(
-  fuente: { buffer: ArrayBuffer; nombreArchivo?: string },
-  proveedor?: ProveedorIA
+  fuente: { buffer: ArrayBuffer; nombreArchivo?: string }
 ): Promise<ResultadoAnalisisEstadoCuenta> {
   return analizarPdf(
     fuente.buffer,
@@ -96,7 +93,7 @@ export async function analizarEstadoCuentaConIA(
         tipo: "texto",
         texto: filas.map((f) => f.texto).join("\n"),
       };
-      const r = await interpretarEstadoCuentaConIA(entrada, proveedor);
+      const r = await interpretarEstadoCuentaConIA(entrada);
       if (!r.ok || !r.movimientos) {
         return { error: r.error ?? "La IA no pudo interpretar el PDF" };
       }

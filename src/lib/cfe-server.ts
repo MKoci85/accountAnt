@@ -10,7 +10,6 @@ import type { DetalleComprobante } from "@/lib/cfe/comprobante";
 import { validarConDgi } from "@/lib/cfe/dgi";
 import { consultarProcesador } from "@/lib/cfe/procesadores";
 import { obtenerCotizacionCacheada } from "@/lib/bcu";
-import type { ProveedorIA } from "@/lib/proveedores-ia";
 import type { Emisor, ItemTicket } from "@/db/tipos";
 import { formatearFechaLarga, hoyISO, redondearCentavos } from "@/lib/formato";
 import { diasEntre, sumarDias } from "@/lib/fechas";
@@ -294,19 +293,15 @@ export type ResultadoTicketIA = {
  * Lee una foto de ticket o nota de pedido con IA y devuelve sus ítems ya
  * resueltos contra el catálogo, listos para precargar el formulario de gasto.
  * @param fuente Imagen o texto del ticket.
- * @param proveedor Proveedor de IA a usar; sin esto, el activo.
  * @returns El ticket interpretado, o el error si la IA no pudo leerlo.
  */
-export async function interpretarTicket(
-  fuente: FuenteIA,
-  proveedor?: ProveedorIA
-): Promise<{
+export async function interpretarTicket(fuente: FuenteIA): Promise<{
   ok: boolean;
   ticket?: ResultadoTicketIA;
   error?: string;
   aviso?: string;
 }> {
-  const r = await interpretarTicketConIA(fuente, proveedor);
+  const r = await interpretarTicketConIA(fuente);
   if (!r.ok || !r.ticket) {
     return { ok: false, error: r.error ?? "La IA no pudo interpretar el ticket" };
   }
