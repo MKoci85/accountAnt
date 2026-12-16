@@ -295,6 +295,34 @@
       "when": 1797270606669,
       "tag": "0041_quitar_proveedores_ia",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1797380080277,
+      "tag": "0042_registro_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1797382293037,
+      "tag": "0043_registro_chat_modelo",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1797383965634,
+      "tag": "0044_registro_chat_enviado",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1797385408119,
+      "tag": "0045_conversacion_canal",
+      "breakpoints": true
     }
   ]
 }

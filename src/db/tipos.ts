@@ -6,9 +6,12 @@
  */
 import type {
   categorias,
+  conversacionesIA,
   emisores,
   gastosEntrantes,
   proveedoresCfe,
+  registroChat,
+  registroChatPasos,
   usoIA,
 } from "@/db/schema";
 
@@ -16,6 +19,15 @@ export type Categoria = typeof categorias.$inferSelect;
 export type Emisor = typeof emisores.$inferSelect;
 export type ProveedorCfe = typeof proveedoresCfe.$inferSelect;
 export type Entrante = typeof gastosEntrantes.$inferSelect;
+
+/** Por dónde se conversa con el asistente: la web o WhatsApp. */
+export type CanalChat = (typeof conversacionesIA.$inferSelect)["canal"];
+
+/** Un turno del registro del chat, con el título de su conversación. */
+export type TurnoRegistroChat = typeof registroChat.$inferSelect & {
+  conversacionTitulo: string;
+};
+export type PasoRegistroChat = typeof registroChatPasos.$inferSelect;
 
 /** Qué flujo gastó una consulta de IA; sólo diagnóstico, nunca filtra la cuota. */
 export type OrigenUsoIA = (typeof usoIA.$inferInsert)["origen"];

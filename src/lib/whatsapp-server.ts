@@ -15,15 +15,27 @@ import { registrarFallas } from "@/lib/entrantes-server";
 import {
   MODOS_RESPUESTA,
   PREFIJO_REINTENTO,
+  esPreguntaRepetida,
+  formatoWhatsapp,
   interrupcionDe,
   marcaDeReintento,
   parsearNumeros,
+  partirMensaje,
+  pideConversacionNueva,
+  sesionVencida,
   textoRespuesta,
   type DesenlaceMensaje,
   type MensajeEntrante,
   type ModoRespuesta,
 } from "@/lib/whatsapp";
 import { mensajeDe } from "@/lib/resultado";
+import {
+  crearConversacion,
+  preguntasDe,
+  responderPregunta,
+  ultimaSesionWhatsapp,
+} from "@/lib/chat-turno-server";
+import { separarConsultas } from "@/lib/chat-ia";
 
 export const CLAVES_WHATSAPP = {
   activo: "whatsapp_activo",
@@ -33,6 +45,7 @@ export const CLAVES_WHATSAPP = {
   phoneNumberId: "whatsapp_phone_number_id",
   numeros: "whatsapp_numeros_autorizados",
   respuesta: "whatsapp_respuesta",
+  consultas: "whatsapp_consultas",
   urlBase: "whatsapp_url_base",
   timeoutMs: "whatsapp_timeout_ms",
 } as const;
@@ -54,6 +67,8 @@ export type ConfigWhatsapp = {
   phoneNumberId: string;
   numeros: string[];
   respuesta: ModoRespuesta;
+  /** Si los mensajes de texto van al asistente. Prendido salvo que se haya guardado "0". */
+  consultas: boolean;
   urlBase: string;
   timeoutMs: number;
 };
@@ -82,6 +97,7 @@ export async function leerConfigWhatsapp(): Promise<ConfigWhatsapp> {
     phoneNumberId: (await leer("phoneNumberId")) ?? "",
     numeros: parsearNumeros((await leer("numeros")) ?? ""),
     respuesta: MODOS_RESPUESTA.find((m) => m === respuesta) ?? "problemas",
+    consultas: (await leer("consultas")) !== "0",
     urlBase: ((await leer("urlBase")) ?? URL_BASE_WHATSAPP).replace(/\/+$/, ""),
     timeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : TIMEOUT_WHATSAPP_MS,
   };
@@ -145,6 +161,24 @@ async function enviarTexto(config: ConfigWhatsapp, para: string, texto: string) 
 }
 
 /**
+ * Marca el mensaje como leído y, si va a haber respuesta, muestra
+ * "escribiendo…" mientras el asistente trabaja. Meta lo apaga sola a los 25
+ * segundos o al llegar la respuesta. Que falle no corta nada: sólo se loguea.
+ */
+async function marcarLeido(config: ConfigWhatsapp, mensajeId: string, escribiendo: boolean) {
+  await llamarMeta(config, `${config.urlBase}/${config.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      status: "read",
+      message_id: mensajeId,
+      ...(escribiendo ? { typing_indicator: { type: "text" } } : {}),
+    }),
+  }).catch((e) => console.error("WhatsApp: no se pudo marcar el mensaje como leído", e));
+}
+
+/**
  * Comprueba token e id del número contra Meta sin mandar ningún mensaje.
  * @returns El número tal como lo muestra Meta.
  */
@@ -177,7 +211,9 @@ async function desenlaceDe(
   if (!mensaje.mediaId) {
     return {
       tipo: "problema",
-      motivo: "Sólo leo fotos de comprobantes: mandame la foto del ticket.",
+      motivo: config.consultas
+        ? "Sólo leo fotos de comprobantes y preguntas escritas: mandame la foto del ticket o escribime la pregunta."
+        : "Sólo leo fotos de comprobantes: mandame la foto del ticket.",
     };
   }
 
@@ -239,6 +275,88 @@ function resumenDesenlace(d: DesenlaceMensaje): string {
   }
 }
 
+const CONVERSACION_NUEVA =
+  "Listo, empezamos una conversación nueva. ¿Qué querés saber de tus gastos?";
+
+/**
+ * Las consultas de un mismo número van de a una: dos preguntas seguidas en la
+ * misma conversación no pueden correr a la vez, porque cada turno lee el
+ * historial y guarda su pregunta y su respuesta. Esperar el turno anterior es
+ * también lo que permite reconocer la segunda de dos preguntas iguales.
+ */
+const colasPorNumero = new Map<string, Promise<unknown>>();
+
+function enCola<T>(numero: string, tarea: () => Promise<T>): Promise<T> {
+  const esta = (colasPorNumero.get(numero) ?? Promise.resolve()).then(tarea, tarea);
+  const fin = esta.catch(() => {});
+  colasPorNumero.set(numero, fin);
+  void fin.then(() => {
+    if (colasPorNumero.get(numero) === fin) colasPorNumero.delete(numero);
+  });
+  return esta;
+}
+
+/**
+ * La conversación donde va una consulta: la sesión abierta del número, o una
+ * nueva si no tiene, si la última venció o si pidió una nueva. Una sesión sin
+ * mensajes se reutiliza en vez de dejar otra vacía.
+ */
+async function sesionPara(numero: string, nueva: boolean): Promise<number> {
+  const sesion = await ultimaSesionWhatsapp(numero);
+  if (sesion && (sesion.vacia || (!nueva && !sesionVencida(sesion.actualizadaEn)))) {
+    return sesion.id;
+  }
+  return crearConversacion({ canal: "whatsapp", numeroWhatsapp: numero });
+}
+
+/**
+ * Le pasa una pregunta escrita al asistente y contesta por WhatsApp. Si el
+ * turno falla, contesta el mismo error que se vería en la web. Una pregunta
+ * que ya se hizo en la sesión se ignora: no llega a la IA ni se contesta. Las
+ * de un turno fallido no cuentan, porque el turno las borra: reenviarla es
+ * reintentar.
+ * @returns lo que se anota como resultado del mensaje
+ */
+async function responderConsulta(
+  config: ConfigWhatsapp,
+  mensaje: MensajeEntrante,
+  texto: string
+): Promise<string> {
+  const { respuesta, resultado } = await enCola(mensaje.remitente, async () => {
+    try {
+      const nueva = pideConversacionNueva(texto);
+      const conversacionId = await sesionPara(mensaje.remitente, nueva);
+      if (!nueva && esPreguntaRepetida(texto, await preguntasDe(conversacionId))) {
+        await marcarLeido(config, mensaje.id, false);
+        return { respuesta: null, resultado: "Ignorado: pregunta repetida en la sesión" };
+      }
+      await marcarLeido(config, mensaje.id, true);
+      if (nueva) return { respuesta: CONVERSACION_NUEVA, resultado: "Conversación nueva" };
+
+      const r = await responderPregunta(conversacionId, texto);
+      if (!r.ok) return { respuesta: r.error, resultado: `Consulta con error: ${r.error}` };
+      const { texto: contenido, aviso } = separarConsultas(r.respuesta.contenido);
+      return {
+        respuesta: aviso ? `${contenido}\n\n_${aviso}_` : contenido,
+        resultado: "Consulta respondida",
+      };
+    } catch (e) {
+      const error = mensajeDe(e, "error desconocido");
+      return { respuesta: `No pude responder: ${error}`, resultado: `Consulta con error: ${error}` };
+    }
+  });
+
+  if (respuesta === null) return resultado;
+  try {
+    for (const parte of partirMensaje(formatoWhatsapp(respuesta))) {
+      await enviarTexto(config, mensaje.remitente, parte);
+    }
+  } catch (e) {
+    return `${resultado} (no se pudo contestar: ${mensajeDe(e, "error")})`;
+  }
+  return resultado;
+}
+
 /**
  * Deja constancia de un mensaje entrante ya autenticado por la firma del
  * webhook. Es síncrono y se llama antes de contestarle el 200 a Meta: a partir
@@ -266,6 +384,8 @@ export function registrarMensaje(mensaje: MensajeEntrante): boolean {
 /**
  * Procesa un mensaje que ya pasó por `registrarMensaje`. De un número no
  * autorizado se deja registro y nada más: ni se baja la foto ni se contesta.
+ * Un texto va al asistente si las consultas están prendidas; si no, recibe la
+ * misma respuesta que cualquier mensaje que no es una foto.
  */
 export async function procesarMensajeRegistrado(
   mensaje: MensajeEntrante,
@@ -282,6 +402,11 @@ export async function procesarMensajeRegistrado(
 
   if (!config.numeros.includes(mensaje.remitente)) {
     anotar("Ignorado: número no autorizado");
+    return;
+  }
+
+  if (!mensaje.mediaId && mensaje.texto && config.consultas) {
+    anotar(await responderConsulta(config, mensaje, mensaje.texto));
     return;
   }
 

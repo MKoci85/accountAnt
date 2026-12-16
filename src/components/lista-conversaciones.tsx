@@ -78,6 +78,7 @@ export function ListaConversaciones({
                   </div>
                   <div className="truncate text-[11px] text-muted-foreground">
                     {formatearFechaLarga(new Date(c.actualizadaEn))} · {c.modelo}
+                    {c.canal === "whatsapp" && " · WhatsApp"}
                   </div>
                 </button>
                 <Button

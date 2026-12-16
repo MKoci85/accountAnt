@@ -41,6 +41,8 @@ export type MensajeEntrante = {
   remitente: string;
   /** Id del archivo en Meta cuando el mensaje es una imagen; null si es otra cosa. */
   mediaId: string | null;
+  /** El texto de un mensaje de texto, que va al asistente. Una foto no lo lleva aunque tenga epígrafe. */
+  texto?: string;
 };
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
@@ -83,7 +85,16 @@ export function mensajesDeWebhook(
         ) {
           mediaId = m.document.id;
         }
-        mensajes.push({ id: m.id, remitente: normalizarNumero(m.from), mediaId });
+        const texto =
+          !mediaId && esObjeto(m.text) && typeof m.text.body === "string"
+            ? m.text.body.trim()
+            : "";
+        mensajes.push({
+          id: m.id,
+          remitente: normalizarNumero(m.from),
+          mediaId,
+          ...(texto ? { texto } : {}),
+        });
       }
     }
   }
@@ -120,6 +131,93 @@ export function textoRespuesta(
         ? `Guardado: ${desenlace.comercio}, $ ${desenlace.total.toLocaleString("es-UY")}.`
         : null;
   }
+}
+
+/** El largo máximo del cuerpo de un mensaje de texto de WhatsApp. */
+export const MAXIMO_CARACTERES_WHATSAPP = 4096;
+
+/**
+ * Parte una respuesta en mensajes que entren en WhatsApp. Corta en el último
+ * salto de párrafo que entre; si no hay, en un salto de línea, y si tampoco,
+ * en un espacio. Sólo un bloque sin espacios más largo que el máximo se corta
+ * a la mitad.
+ * @param texto la respuesta completa
+ * @param maximo caracteres por mensaje
+ * @returns los mensajes, en orden y sin vacíos
+ */
+export function partirMensaje(
+  texto: string,
+  maximo: number = MAXIMO_CARACTERES_WHATSAPP
+): string[] {
+  const partes: string[] = [];
+  let resto = texto.trim();
+  while (resto.length > maximo) {
+    const ventana = resto.slice(0, maximo + 1);
+    const corte = [ventana.lastIndexOf("\n\n"), ventana.lastIndexOf("\n"), ventana.lastIndexOf(" ")]
+      .find((i) => i > 0) ?? maximo;
+    partes.push(resto.slice(0, corte).trimEnd());
+    resto = resto.slice(corte).trimStart();
+  }
+  if (resto) partes.push(resto);
+  return partes.filter(Boolean);
+}
+
+/**
+ * Pasa el Markdown que puede escribir el modelo al formato de WhatsApp:
+ * `**negrita**` y `__negrita__` a `*negrita*`, los títulos `# x` a `*x*` y las
+ * viñetas `* x` a `- x`, que si no WhatsApp las aparea con otro asterisco.
+ */
+export function formatoWhatsapp(texto: string): string {
+  return texto
+    .replace(/^(\s*)\*\s+/gm, "$1- ")
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "*$1*")
+    .replace(/__(?=\S)([\s\S]*?\S)__/g, "*$1*")
+    .replace(/^#{1,6}\s+(.+?)\s*#*$/gm, "*$1*");
+}
+
+/** Sin mensajes durante este tiempo, la próxima consulta por WhatsApp abre una conversación nueva. */
+export const HORAS_SESION_WHATSAPP = 2;
+
+/**
+ * Si la sesión de WhatsApp venció: cada sesión es una conversación, y sin
+ * cortarlas cada pregunta reenviaría todo el historial.
+ * @param ultimaActividad ISO del último mensaje de la conversación
+ */
+export function sesionVencida(ultimaActividad: string, ahora: Date = new Date()): boolean {
+  const desde = Date.parse(ultimaActividad);
+  return (
+    !Number.isFinite(desde) ||
+    ahora.getTime() - desde > HORAS_SESION_WHATSAPP * 3_600_000
+  );
+}
+
+/**
+ * Una pregunta lista para comparar con otra: sin tildes, en minúsculas y con
+ * los espacios colapsados. Los signos se conservan.
+ */
+export function normalizarPregunta(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Si la pregunta ya se hizo en la sesión. Una pregunta repetida en la misma
+ * sesión se ignora: no llega a la IA ni se contesta.
+ * @param anteriores las preguntas que la sesión ya tiene guardadas
+ */
+export function esPreguntaRepetida(texto: string, anteriores: string[]): boolean {
+  const buscada = normalizarPregunta(texto);
+  return anteriores.some((p) => normalizarPregunta(p) === buscada);
+}
+
+/** Si el mensaje pide empezar una conversación nueva: "nueva", sin importar mayúsculas, tildes ni signos. */
+export function pideConversacionNueva(texto: string): boolean {
+  const limpio = normalizarPregunta(texto).replace(/[^a-z\s]/g, "").trim();
+  return limpio === "nueva" || limpio === "nueva conversacion";
 }
 
 /**

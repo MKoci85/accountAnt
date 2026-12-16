@@ -56,7 +56,8 @@ Breaking one of these fails silently or leaks data. The why of each is in the li
 - **Never `UPPER()`/`LOWER()` in SQLite** (ASCII-only). Change case in JS; search inside SQL with `minusculas()` (registered in `db/index.ts`).
 - **Totals exclude purchases paid in installments via `noEsCompraEnCuotas`** — their installments are what count. → [cuotas.md](docs/cuotas.md)
 - **The price-reference rule lives only in `referenciasDePrecio`.** → [formulario-gasto.md](docs/formulario-gasto.md)
-- **Chat history is read `ORDER BY id`**, `mensajesIA` never keeps a `user` turn without its `assistant`, and `PROMPT_SISTEMA_CHAT` is a frozen constant. → [ia.md](docs/ia.md)
+- **Chat history is read `ORDER BY id`**, `mensajesIA` never keeps a `user` turn without its `assistant`, and `PROMPT_SISTEMA_CHAT` (and the tool declarations) are frozen constants. → [ia.md](docs/ia.md)
+- **The chat model reads only through the closed tool set, and the tools compute every figure** with the same rules as `/reportes`; the model only cites. A question that needs arithmetic no tool does needs a new tool. → [ia.md](docs/ia.md)
 - **Validate a comprobante with DGI before creating its emisor**, and return (don't throw) errors whose message matters. → [qr-cfe.md](docs/qr-cfe.md)
 - **Check generated migrations by hand**: drizzle-kit drops `ON DELETE` on added FK columns and doesn't model triggers. → [modelo-de-datos.md](docs/modelo-de-datos.md)
 - **Gemini is the only AI provider**; the others were removed on purpose, don't re-add them. → [ia.md](docs/ia.md)
@@ -75,8 +76,8 @@ Each design decision is written once, in one of these:
 | [qr-cfe.md](docs/qr-cfe.md) | QR + DGI, each CFE processor, currency, tickets without QR |
 | [estado-cuenta.md](docs/estado-cuenta.md) | Card statement import, registry, installments, comercios and aliases |
 | [cuotas.md](docs/cuotas.md) | Purchases paid in installments |
-| [bandeja-whatsapp.md](docs/bandeja-whatsapp.md) | Bandeja de entrada, automatic save, WhatsApp webhook and relay |
-| [ia.md](docs/ia.md) | AI provider, fallbacks, rate limiter, chat assistant |
+| [bandeja-whatsapp.md](docs/bandeja-whatsapp.md) | Bandeja de entrada, automatic save, WhatsApp webhook and relay, questions to the assistant by WhatsApp |
+| [ia.md](docs/ia.md) | AI provider, fallbacks, rate limiter, chat assistant: its read-only tools, turn loop and log |
 | [tests.md](docs/tests.md) | What the suite covers and why |
 
 When a change alters one of these decisions, update the doc that holds it.

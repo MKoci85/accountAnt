@@ -2,6 +2,7 @@
 
 import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUp, FileJson, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,11 @@ import {
 import type { ResumenAdjunto } from "@/lib/adjuntos-chat-server";
 import type { IADisponible } from "@/app/actions/configuracion";
 import type { EstadoCuota } from "@/lib/limitador-ia";
-import { separarReporteAdjunto, UMBRAL_AVISO_CONTEXTO } from "@/lib/chat-ia";
+import {
+  separarConsultas,
+  separarReporteAdjunto,
+  UMBRAL_AVISO_CONTEXTO,
+} from "@/lib/chat-ia";
 import { mesEnCurso } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +91,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
     conversacion.adjuntosPrevios,
   );
   const [error, setError] = useState<string | null>(null);
+  const [errorRegistroId, setErrorRegistroId] = useState<number | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [tokensContexto, setTokensContexto] = useState(
     conversacion.tokensContexto,
@@ -103,6 +109,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
     const pregunta = texto.trim();
     if (!pregunta || enviando) return;
     setError(null);
+    setErrorRegistroId(null);
     setAviso(null);
     setTexto("");
 
@@ -110,6 +117,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
       const r = await enviarMensaje(conversacion.id, pregunta, adjunto?.id);
       if (!r.ok) {
         setError(r.error);
+        setErrorRegistroId(r.registroId ?? null);
         if (r.textoDevuelto !== undefined) setTexto(r.textoDevuelto);
         if (r.cuota) setCuota(r.cuota);
         return;
@@ -134,6 +142,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
 
   function handleAdjuntarMes() {
     setError(null);
+    setErrorRegistroId(null);
     startAdjunto(async () => {
       try {
         const { adjunto: nuevo } = desenvolver(await prepararReporteParaChat(
@@ -149,6 +158,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
 
   function handleReutilizar(id: number) {
     setError(null);
+    setErrorRegistroId(null);
     startAdjunto(async () => {
       try {
         const nuevo = desenvolver(await reutilizarAdjunto(id));
@@ -162,6 +172,7 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
 
   function handleQuitarAdjunto() {
     const quitado = adjunto;
+    setErrorRegistroId(null);
     setAdjunto(null);
     startAdjunto(async () => {
       try {
@@ -254,7 +265,20 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
           <p className="mb-2 text-[11.5px] text-amber-500">{aviso}</p>
         )}
         {error && (
-          <p className="mb-2 text-[11.5px] text-destructive">{error}</p>
+          <p className="mb-2 text-[11.5px] text-destructive">
+            {error}
+            {errorRegistroId !== null && (
+              <>
+                {" "}
+                <Link
+                  href={`/reportes/asistente/registro/${errorRegistroId}`}
+                  className="underline underline-offset-2"
+                >
+                  Ver registro
+                </Link>
+              </>
+            )}
+          </p>
         )}
 
         {adjunto && (
@@ -389,6 +413,9 @@ function Burbuja({ mensaje }: { mensaje: MensajeChat }) {
   const { reporte, pregunta } = esUsuario
     ? separarReporteAdjunto(mensaje.contenido)
     : { reporte: null, pregunta: mensaje.contenido };
+  const { texto, consultas, aviso } = esUsuario
+    ? { texto: pregunta, consultas: [], aviso: undefined }
+    : separarConsultas(pregunta);
 
   return (
     <div className={cn("flex", esUsuario ? "justify-end" : "justify-start")}>
@@ -411,7 +438,28 @@ function Burbuja({ mensaje }: { mensaje: MensajeChat }) {
             </pre>
           </details>
         )}
-        {esUsuario ? pregunta : <TextoConEnfasis texto={pregunta} />}
+        {esUsuario ? texto : <TextoConEnfasis texto={texto} />}
+        {aviso && (
+          <p className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-400">{aviso}</p>
+        )}
+        {(consultas.length > 0 || mensaje.registroId !== null) && (
+          <p className="mt-1.5 border-t border-border/60 pt-1 text-[11px] text-muted-foreground">
+            {consultas.length > 0 && (
+              <>Consultó: {consultas.map((c) => c.resumen).join(" · ")}</>
+            )}
+            {mensaje.registroId !== null && (
+              <>
+                {consultas.length > 0 && " · "}
+                <Link
+                  href={`/reportes/asistente/registro/${mensaje.registroId}`}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  ver registro
+                </Link>
+              </>
+            )}
+          </p>
+        )}
       </div>
     </div>
   );

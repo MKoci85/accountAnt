@@ -6,19 +6,48 @@ import { leerAjuste, leerUrlIA } from "@/lib/config-server";
 
 export type ImagenAdjunta = { base64: string; mimeType: string };
 
+export type ParteIA = Record<string, unknown>;
+
+/**
+ * Un turno de la conversación. `partes` son partes crudas de Gemini
+ * (`functionCall`, `functionResponse`, con su `thoughtSignature`) y, si están,
+ * se mandan tal cual en lugar de `contenido`.
+ */
 export type MensajeIA = {
   rol: "user" | "assistant";
   contenido: string;
   imagen?: ImagenAdjunta;
+  partes?: ParteIA[];
 };
 
+export type DeclaracionHerramienta = {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+};
+
+export type LlamadaHerramienta = {
+  id?: string;
+  nombre: string;
+  args: Record<string, unknown>;
+};
+
+/**
+ * @property herramientas declaraciones a mandar; con `permitir: false` el
+ * modelo las ve pero tiene que responder con texto.
+ */
 export type OpcionesLlamada = {
   systemPrompt?: string;
   mensajes: MensajeIA[];
   timeoutMs?: number;
   reintentos?: number;
+  herramientas?: { declaraciones: DeclaracionHerramienta[]; permitir: boolean };
 };
 
+/**
+ * @property llamadas herramientas que pidió el modelo, en orden.
+ * @property partes las partes del turno del modelo tal como llegaron, para reenviarlas.
+ */
 export type RespuestaIA =
   | {
       ok: true;
@@ -26,10 +55,14 @@ export type RespuestaIA =
       truncado?: boolean;
       tokensEntrada?: number;
       tokensSalida?: number;
+      llamadas: LlamadaHerramienta[];
+      partes: ParteIA[];
+      status: number;
+      finishReason?: string;
     }
   | { ok: false; error: string; reintentable: boolean; status?: number };
 
-const ESPERA_REINTENTO_MS = 2000;
+export const ESPERA_REINTENTO_MS = 2000;
 
 /**
  * Llama al proveedor de IA configurado, reintentando ante fallos transitorios.
@@ -90,9 +123,23 @@ async function unaLlamada(
                 },
               }
             : {}),
+          ...(opciones.herramientas
+            ? {
+                tools: [
+                  { functionDeclarations: opciones.herramientas.declaraciones },
+                ],
+                toolConfig: {
+                  functionCallingConfig: {
+                    mode: opciones.herramientas.permitir ? "AUTO" : "NONE",
+                  },
+                },
+              }
+            : {}),
           contents: opciones.mensajes.map((m) => ({
             role: m.rol === "assistant" ? "model" : "user",
-            parts: m.imagen
+            parts: m.partes
+              ? m.partes
+              : m.imagen
               ? [
                   {
                     inline_data: {
@@ -124,11 +171,13 @@ async function unaLlamada(
     if (!r.ok) return await errorDeRespuesta(r, modelo);
     const json = await r.json();
     const candidato = json.candidates?.[0];
-    const texto = (candidato?.content?.parts ?? [])
-      .map((p: { text?: string }) => p.text ?? "")
+    const partes: ParteIA[] = candidato?.content?.parts ?? [];
+    const texto = partes
+      .map((p) => (typeof p.text === "string" ? p.text : ""))
       .join("");
+    const llamadas = partes.flatMap(llamadaDe);
     const cortado = candidato?.finishReason === "MAX_TOKENS";
-    if (!texto && cortado) {
+    if (!texto && llamadas.length === 0 && cortado) {
       return {
         ok: false,
         error: "El modelo agotó el límite de tokens sin responder",
@@ -140,6 +189,12 @@ async function unaLlamada(
       ok: true,
       texto,
       truncado: cortado,
+      llamadas,
+      partes,
+      status: r.status,
+      ...(typeof candidato?.finishReason === "string"
+        ? { finishReason: candidato.finishReason }
+        : {}),
       tokensEntrada: uso.promptTokenCount,
       tokensSalida:
         uso.candidatesTokenCount !== undefined
@@ -160,6 +215,23 @@ async function unaLlamada(
       reintentable: true,
     };
   }
+}
+
+function llamadaDe(parte: ParteIA): LlamadaHerramienta[] {
+  const llamada = parte.functionCall as
+    | { id?: unknown; name?: unknown; args?: unknown }
+    | undefined;
+  if (!llamada || typeof llamada.name !== "string") return [];
+  return [
+    {
+      ...(typeof llamada.id === "string" ? { id: llamada.id } : {}),
+      nombre: llamada.name,
+      args:
+        llamada.args && typeof llamada.args === "object"
+          ? (llamada.args as Record<string, unknown>)
+          : {},
+    },
+  ];
 }
 
 async function errorDeRespuesta(
@@ -187,9 +259,12 @@ async function motivoDeRespuesta(
     };
   }
   if (r.status === 429) {
+    const detalle = await detalleDeCuota(r);
     return {
       ok: false,
-      error: "Límite de uso alcanzado en el proveedor",
+      error: detalle
+        ? `Límite de uso alcanzado en el proveedor (${detalle})`
+        : "Límite de uso alcanzado en el proveedor",
       reintentable: false,
     };
   }
@@ -217,6 +292,37 @@ async function motivoDelCuerpo(r: Response): Promise<string | null> {
     if (typeof msg !== "string" || !msg.trim()) return null;
     const limpio = msg.trim().replace(/\s+/g, " ");
     return limpio.length > 400 ? `${limpio.slice(0, 400)}…` : limpio;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Qué cuota agotó un 429 de Gemini, leída de `error.details`: el id de la
+ * cuota (dice si es por minuto o por día, y si es por modelo), su límite y
+ * cuándo reintentar.
+ */
+async function detalleDeCuota(r: Response): Promise<string | null> {
+  try {
+    const json = await r.json();
+    const detalles: Record<string, unknown>[] = Array.isArray(json?.error?.details)
+      ? json.error.details
+      : [];
+    const violaciones = detalles.flatMap((d) =>
+      Array.isArray(d.violations) ? (d.violations as Record<string, unknown>[]) : [],
+    );
+    const violacion = violaciones.find((v) => typeof v.quotaId === "string");
+    const reintento = detalles
+      .map((d) => d.retryDelay)
+      .find((x): x is string => typeof x === "string");
+    const partes: string[] = [];
+    if (violacion) {
+      partes.push(
+        `${violacion.quotaId}${violacion.quotaValue ? `, límite ${violacion.quotaValue}` : ""}`,
+      );
+    }
+    if (reintento) partes.push(`reintentá en ${reintento}`);
+    return partes.length > 0 ? partes.join("; ") : null;
   } catch {
     return null;
   }

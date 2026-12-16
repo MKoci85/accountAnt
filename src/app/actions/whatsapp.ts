@@ -35,6 +35,7 @@ export type EstadoWhatsapp = {
   phoneNumberId: string;
   numeros: string;
   respuesta: ModoRespuesta;
+  consultas: boolean;
   urlBase: string;
   urlBasePorDefecto: string;
   timeoutMs: number;
@@ -57,6 +58,7 @@ export async function obtenerEstadoWhatsapp(): Promise<EstadoWhatsapp> {
     phoneNumberId: config.phoneNumberId,
     numeros: config.numeros.join(", "),
     respuesta: config.respuesta,
+    consultas: config.consultas,
     urlBase: config.urlBase,
     urlBasePorDefecto: URL_BASE_WHATSAPP,
     timeoutMs: config.timeoutMs,
@@ -122,6 +124,12 @@ export const guardarRespuestaWhatsapp = accion(async (modo: ModoRespuesta) => {
     throw new Error("Modo de respuesta desconocido");
   }
   await escribirConfigWhatsapp("respuesta", modo);
+  revalidatePath("/ajustes");
+});
+
+/** Prendido es el default: apagar guarda "0" y prender borra la clave. */
+export const guardarConsultasWhatsapp = accion(async (prendidas: boolean) => {
+  await escribirConfigWhatsapp("consultas", prendidas ? null : "0");
   revalidatePath("/ajustes");
 });
 

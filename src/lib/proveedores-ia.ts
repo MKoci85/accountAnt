@@ -100,12 +100,16 @@ export function candidatosDeRespaldo(
 }
 
 /**
- * Si el fallo es del modelo y no del pedido: saturado o caído (5xx), o retirado (404).
+ * Si el fallo es del modelo y no del pedido: saturado o caído (5xx), retirado
+ * (404) o sin cuota (429). Gemini define las cuotas por modelo, así que otro
+ * modelo puede tener cuota cuando el principal agotó la suya.
  * @param status código HTTP del proveedor; `undefined` si no llegó a responder.
  * @returns si vale la pena repetir el pedido con otro modelo.
  */
 export function convieneOtroModelo(status: number | undefined): boolean {
-  return status !== undefined && (status >= 500 || status === 404);
+  return (
+    status !== undefined && (status >= 500 || status === 404 || status === 429)
+  );
 }
 
 export type ConfigProveedor = {

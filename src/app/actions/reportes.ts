@@ -2,152 +2,17 @@
 
 import type { FiltrosReporte } from "@/db/tipos";
 import { db } from "@/db";
-import {
-  gastos,
-  gastoItems,
-  categorias,
-  emisores,
-  itemsCatalogo,
-} from "@/db/schema";
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
-import {
-  normalizarUnidad,
-  etiquetaUnidad,
-  claveReferencia,
-  fechaLimiteVentanaPrecio,
-  referenciasDePrecio,
-  type UnidadMedida,
-} from "@/lib/precios-referencia";
+import { categorias, emisores } from "@/db/schema";
 import { leerAjuste } from "@/lib/config-server";
-import { noEsCompraEnCuotas } from "@/lib/compras-cuotas-server";
-import { aISO, redondearCentavos } from "@/lib/formato";
-
-type LineaPlana = {
-  gastoId: number;
-  fecha: string;
-  emisorId: number;
-  emisorNombre: string;
-  categoriaId: number;
-  categoriaNombre: string;
-  categoriaColor: string | null;
-  itemCatalogoId: number | null;
-  itemNombre: string | null;
-  itemMarca: string | null;
-  cantidad: number;
-  unidad: UnidadMedida;
-  precio: number;
-  total: number;
-  esHormiga: boolean;
-  esSobreprecio: boolean;
-};
-
-async function obtenerLineas(filtros: FiltrosReporte): Promise<LineaPlana[]> {
-  const condiciones = [
-    gte(gastos.fecha, filtros.desde),
-    lte(gastos.fecha, filtros.hasta),
-    noEsCompraEnCuotas,
-  ];
-  if (filtros.categoriaIds?.length) {
-    condiciones.push(inArray(gastoItems.categoriaId, filtros.categoriaIds));
-  }
-  if (filtros.emisorIds?.length) {
-    condiciones.push(inArray(gastos.emisorId, filtros.emisorIds));
-  }
-
-  const filas = await db
-    .select({
-      gastoId: gastos.id,
-      fecha: gastos.fecha,
-      emisorId: emisores.id,
-      emisorNombre: emisores.nombre,
-      categoriaId: categorias.id,
-      categoriaNombre: categorias.nombre,
-      categoriaColor: categorias.color,
-      itemCatalogoId: itemsCatalogo.id,
-      itemNombre: itemsCatalogo.nombre,
-      itemMarca: itemsCatalogo.marca,
-      cantidad: gastoItems.cantidad,
-      unidad: gastoItems.unidad,
-      precio: gastoItems.precio,
-      esHormiga: gastoItems.esHormiga,
-      esSobreprecio: gastoItems.esSobreprecio,
-    })
-    .from(gastoItems)
-    .innerJoin(gastos, eq(gastos.id, gastoItems.gastoId))
-    .innerJoin(emisores, eq(emisores.id, gastos.emisorId))
-    .innerJoin(categorias, eq(categorias.id, gastoItems.categoriaId))
-    .leftJoin(itemsCatalogo, eq(itemsCatalogo.id, gastoItems.itemCatalogoId))
-    .where(and(...condiciones))
-    .orderBy(asc(gastos.fecha));
-
-  return filas.map((f) => ({
-    ...f,
-    unidad: normalizarUnidad(f.unidad),
-    total: f.precio * f.cantidad,
-  }));
-}
-
-async function obtenerReferenciasPrecio() {
-  const fechaLimite = fechaLimiteVentanaPrecio(
-    aISO(new Date()),
-    await leerAjuste("ventanaMesesReferencia")
-  );
-
-  const filas = await db
-    .select({
-      gastoItemId: gastoItems.id,
-      itemCatalogoId: gastoItems.itemCatalogoId,
-      unidad: gastoItems.unidad,
-      precio: gastoItems.precio,
-      fecha: gastos.fecha,
-      esPrecioBase: gastoItems.esPrecioBase,
-      esOferta: gastoItems.esOferta,
-      esPesoDesconocido: gastoItems.esPesoDesconocido,
-      emisorNombre: emisores.nombre,
-    })
-    .from(gastoItems)
-    .innerJoin(gastos, eq(gastos.id, gastoItems.gastoId))
-    .innerJoin(emisores, eq(emisores.id, gastos.emisorId))
-    .where(gte(gastos.fecha, fechaLimite));
-
-  return new Map(
-    [...referenciasDePrecio(filas, fechaLimite)].map(
-      ([clave, compra]): [string, Referencia] => [
-        clave,
-        {
-          minimo: compra.precio,
-          emisorNombre: compra.emisorNombre,
-          unidad: normalizarUnidad(compra.unidad),
-        },
-      ]
-    )
-  );
-}
-
-type Referencia = {
-  minimo: number;
-  emisorNombre: string;
-  unidad: UnidadMedida;
-};
-
-function precioReferenciaComparable(referencia: Referencia, margen: number) {
-  return referencia.unidad === "un"
-    ? referencia.minimo
-    : referencia.minimo * (1 + margen);
-}
+import { redondearCentavos } from "@/lib/formato";
+import {
+  itemsConSobreprecio,
+  obtenerLineasConSobreprecio,
+  totalesDeLineas,
+} from "@/lib/reportes-server";
 
 function porcentaje(parte: number, total: number) {
   return total > 0 ? Math.round((parte / total) * 100) : 0;
-}
-
-function referenciaDe(
-  referencias: Map<string, Referencia>,
-  itemCatalogoId: number | null,
-  unidad: UnidadMedida
-) {
-  return itemCatalogoId == null
-    ? undefined
-    : referencias.get(claveReferencia(itemCatalogoId, unidad));
 }
 
 export type Reporte = Awaited<ReturnType<typeof obtenerReporte>>;
@@ -159,33 +24,14 @@ export type Reporte = Awaited<ReturnType<typeof obtenerReporte>>;
  * @param filtros Rango de fechas y filtros opcionales de categoría/emisor.
  */
 export async function obtenerReporte(filtros: FiltrosReporte) {
-  const referencias = await obtenerReferenciasPrecio();
-  const margen = await leerAjuste("margenSobreprecioPeso");
-  const lineas = (await obtenerLineas(filtros)).map((linea) => {
-    const referencia = linea.esSobreprecio
-      ? referenciaDe(referencias, linea.itemCatalogoId, linea.unidad)
-      : undefined;
-    return {
-      ...linea,
-      referencia,
-      pagadoDeMas: referencia
-        ? (linea.precio - precioReferenciaComparable(referencia, margen)) *
-          linea.cantidad
-        : 0,
-    };
-  });
-
-  const totalGastado = lineas.reduce((acc, l) => acc + l.total, 0);
-  const totalHormiga = lineas
-    .filter((l) => l.esHormiga)
-    .reduce((acc, l) => acc + l.total, 0);
-  const totalSobreprecio = lineas.reduce((acc, l) => acc + l.pagadoDeMas, 0);
-  const sobreprecioEnHormiga = lineas
-    .filter((l) => l.esHormiga)
-    .reduce((acc, l) => acc + l.pagadoDeMas, 0);
-  const potencialAhorro = totalHormiga + totalSobreprecio - sobreprecioEnHormiga;
-
-  const gastosUnicos = new Set(lineas.map((l) => l.gastoId));
+  const lineas = await obtenerLineasConSobreprecio(filtros);
+  const {
+    totalGastado,
+    totalHormiga,
+    totalSobreprecio,
+    potencialAhorro,
+    cantidadGastos,
+  } = totalesDeLineas(lineas);
 
   const porCategoria = new Map<
     number,
@@ -224,50 +70,7 @@ export async function obtenerReporte(filtros: FiltrosReporte) {
       porcentajeHormiga: porcentaje(c.totalHormiga, c.total),
     }));
 
-  const porItem = new Map<
-    number,
-    {
-      itemCatalogoId: number;
-      nombre: string;
-      marca: string | null;
-      comprasConSobreprecio: number;
-      totalPagado: number;
-      pagadoDeMas: number;
-      precioMinimoConocido: number;
-      unidadReferencia: string;
-      dondeEstaMasBarato: string;
-      precioPagadoMax: number;
-    }
-  >();
-  for (const linea of lineas) {
-    const { referencia } = linea;
-    if (!referencia || linea.itemCatalogoId == null) continue;
-
-    let item = porItem.get(linea.itemCatalogoId);
-    if (!item) {
-      item = {
-        itemCatalogoId: linea.itemCatalogoId,
-        nombre: linea.itemNombre ?? "Sin detalle",
-        marca: linea.itemMarca,
-        comprasConSobreprecio: 0,
-        totalPagado: 0,
-        pagadoDeMas: 0,
-        precioMinimoConocido: referencia.minimo,
-        unidadReferencia: etiquetaUnidad(referencia.unidad),
-        dondeEstaMasBarato: referencia.emisorNombre,
-        precioPagadoMax: 0,
-      };
-      porItem.set(linea.itemCatalogoId, item);
-    }
-    item.comprasConSobreprecio += 1;
-    item.totalPagado += linea.total;
-    item.pagadoDeMas += linea.pagadoDeMas;
-    item.precioPagadoMax = Math.max(item.precioPagadoMax, linea.precio);
-  }
-
-  const itemsSobreprecio = Array.from(porItem.values()).sort(
-    (a, b) => b.pagadoDeMas - a.pagadoDeMas
-  );
+  const itemsSobreprecio = itemsConSobreprecio(lineas);
 
   const porEmisor = new Map<
     number,
@@ -365,7 +168,7 @@ export async function obtenerReporte(filtros: FiltrosReporte) {
     filtros,
     resumen: {
       totalGastado,
-      cantidadGastos: gastosUnicos.size,
+      cantidadGastos,
       cantidadLineas: lineas.length,
       totalHormiga,
       porcentajeHormiga: porcentaje(totalHormiga, totalGastado),

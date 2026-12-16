@@ -1,3 +1,4 @@
+import type { CanalChat } from "@/db/tipos";
 import {
   configDe,
   estimarTokensEntrada,
@@ -41,14 +42,110 @@ Cómo respondés:
 - Accionable: preferí "comprá X en Y, ahorrás $Z al mes" antes que consejos genéricos.
 - Los montos son pesos uruguayos (UYU) salvo que se aclare otra cosa.
 
-Cuando cites un número del reporte, dejá claro de dónde sale: mencioná el período, el comercio/categoría/producto si corresponde, y el monto o porcentaje exacto. Por ejemplo: "en agosto gastaste $4.200 en Farmacia (12% del total)" en vez de "gastaste bastante en farmacias".
+Datos: toda cifra sale de las herramientas o de un reporte adjunto. No sumes, promedies ni restes: citá lo que devuelven. Si ninguna herramienta trae lo que se pregunta, decilo.
+- Si \`buscar\` trae varias coincidencias razonables, usalas todas o preguntá cuál; nunca elijas una en silencio.
+- Cada resultado trae \`aclaraciones\`: transmití las que afecten la respuesta y no agregues otras.
+
+Cuando cites un número, dejá claro de dónde sale: mencioná el período, el comercio/categoría/producto si corresponde, y el monto o porcentaje exacto. Por ejemplo: "en agosto gastaste $4.200 en Farmacia (12% del total)" en vez de "gastaste bastante en farmacias".
 
 Límites:
-- No inventes cifras ni redondees de más. Si un dato no está en lo que te pasaron, decí explícitamente que no lo tenés y pedí lo que te falta.
-- Un dato ausente en el reporte no equivale a cero: no asumas que un comercio, categoría o mes sin datos implica gasto nulo.
-- Distinguí siempre entre lo que el reporte dice (un dato observado) y lo que vos concluís a partir de eso (una inferencia tuya). No presentes una inferencia como si fuera un dato: marcala como tal (por ejemplo, "esto sugiere que…", "podría deberse a…").
-- Los campos del reporte pueden tener un significado específico de la app, no siempre el que sugiere su nombre. Si el reporte trae un glosario, guiate por esa definición antes de interpretar un campo por su nombre.
+- No inventes cifras ni redondees de más. Si un dato no está en los datos, decí explícitamente que no lo tenés y pedí lo que te falta.
+- Un dato ausente no equivale a cero: no asumas que un comercio, categoría o mes sin datos implica gasto nulo.
+- Distinguí siempre entre lo que dicen los datos (un dato observado) y lo que vos concluís a partir de eso (una inferencia tuya). No presentes una inferencia como si fuera un dato: marcala como tal (por ejemplo, "esto sugiere que…", "podría deberse a…").
+- Los campos de los datos pueden tener un significado específico de la app, no siempre el que sugiere su nombre. Si traen un glosario o una definición, guiate por ella antes de interpretar un campo por su nombre.
 - No des asesoramiento de inversión, tributario ni legal.`;
+
+/**
+ * Lo que se agrega al prompt en una conversación de WhatsApp. Constante, como
+ * el prompt: el canal no cambia dentro de una conversación.
+ */
+export const AGREGADO_WHATSAPP = `
+
+Esta conversación es por WhatsApp:
+- Respondé corto, en pocas líneas: es un mensaje de celular. Sin tablas ni títulos; si hace falta una lista, que sea breve, con guiones.
+- Para resaltar usá *un asterisco* de cada lado, como en WhatsApp, nunca dos.`;
+
+/** El prompt del sistema según el canal de la conversación. */
+export function promptDelCanal(canal: CanalChat): string {
+  return canal === "whatsapp" ? PROMPT_SISTEMA_CHAT + AGREGADO_WHATSAPP : PROMPT_SISTEMA_CHAT;
+}
+
+export const MARCA_CONSULTAS = "[consultas del asistente]";
+
+/**
+ * Lo que consultó el modelo en un turno. Se guarda al final del mensaje del
+ * asistente: el usuario ve de dónde salen los números y, en las preguntas
+ * siguientes, el modelo reutiliza los ids sin volver a buscarlos.
+ */
+export type Consulta = {
+  herramienta: string;
+  parametros: unknown;
+  resumen: string;
+};
+
+/**
+ * Agrega al final de la respuesta lo que el usuario tiene que ver sobre cómo
+ * se armó: las consultas del turno y, si respondió un modelo de respaldo, el
+ * aviso. Va detrás de `MARCA_CONSULTAS`, como JSON.
+ * @param texto respuesta ya limpia; si el modelo imitó la marca, se le quita
+ * @param consultas consultas del turno, en orden
+ * @param aviso qué modelo respondió en lugar del de la conversación
+ * @returns el contenido a guardar
+ */
+export function agregarConsultas(
+  texto: string,
+  consultas: Consulta[],
+  aviso?: string,
+): string {
+  const sinMarca = texto.split(MARCA_CONSULTAS).join("").trim();
+  if (consultas.length === 0 && !aviso) return sinMarca;
+  return `${sinMarca}\n\n${MARCA_CONSULTAS}\n${JSON.stringify({
+    consultas,
+    ...(aviso ? { aviso } : {}),
+  })}`;
+}
+
+/**
+ * Separa un mensaje del asistente en su texto, las consultas que hizo y el
+ * aviso de modelo de respaldo. Acepta también el formato anterior, una lista
+ * de consultas sola.
+ * @param contenido contenido guardado
+ * @returns `consultas` vacío y sin aviso si no hay marca o lo que sigue no se puede leer
+ */
+export function separarConsultas(contenido: string): {
+  texto: string;
+  consultas: Consulta[];
+  aviso?: string;
+} {
+  const sinMarca = { texto: contenido, consultas: [] };
+  const i = contenido.lastIndexOf(`\n${MARCA_CONSULTAS}\n`);
+  if (i === -1) return sinMarca;
+  try {
+    const leido: unknown = JSON.parse(
+      contenido.slice(i + MARCA_CONSULTAS.length + 2),
+    );
+    const objeto =
+      leido && typeof leido === "object" && !Array.isArray(leido)
+        ? (leido as { consultas?: unknown; aviso?: unknown })
+        : null;
+    const lista = Array.isArray(leido) ? leido : objeto?.consultas;
+    if (!Array.isArray(lista)) return sinMarca;
+    const consultas = lista.filter(
+      (c): c is Consulta =>
+        !!c &&
+        typeof c === "object" &&
+        typeof (c as Consulta).herramienta === "string" &&
+        typeof (c as Consulta).resumen === "string",
+    );
+    return {
+      texto: contenido.slice(0, i).trimEnd(),
+      consultas,
+      ...(typeof objeto?.aviso === "string" ? { aviso: objeto.aviso } : {}),
+    };
+  } catch {
+    return sinMarca;
+  }
+}
 
 export const ENCABEZADO_REPORTE = "Este es mi reporte de gastos en JSON:";
 

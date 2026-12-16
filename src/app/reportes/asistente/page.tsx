@@ -33,6 +33,12 @@ export function Encabezado() {
         </Link>
         <span>/</span>
         <span className="font-medium text-foreground">Asistente</span>
+        <Link
+          href="/reportes/asistente/registro"
+          className="ml-auto text-xs hover:text-foreground"
+        >
+          Registro
+        </Link>
       </div>
       <p className="mt-1.5 text-sm text-muted-foreground">
         Conversá sobre tus gastos con el modelo de IA que elijas al empezar cada

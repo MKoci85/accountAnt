@@ -1,6 +1,5 @@
 "use server";
 
-import { desenvolver } from "@/lib/resultado";
 import { accion } from "@/lib/acciones-server";
 import { revalidatePath } from "next/cache";
 import { desc, eq } from "drizzle-orm";
@@ -11,7 +10,7 @@ import type { FiltrosReporte } from "@/db/tipos";
 import { leerTpmEfectivo } from "@/lib/config-server";
 import { esProveedorValido, PROVEEDOR_IA, type ProveedorIA } from "@/lib/proveedores-ia";
 import { estimarTokensMensaje, limiteContexto } from "@/lib/chat-ia";
-import { crearConversacion } from "@/app/actions/chat-ia";
+import { crearConversacion } from "@/lib/chat-turno-server";
 import {
   describirRecorte,
   descartarPendiente,
@@ -89,7 +88,7 @@ export const prepararReporteParaChat = accion(async (
 ): Promise<{ conversacionId: number; adjunto: ResumenAdjunto }> => {
   const conversacionId =
     destino.tipo === "nueva"
-      ? desenvolver(await crearConversacion(destino.modelo))
+      ? await crearConversacion({ modelo: destino.modelo })
       : destino.conversacionId;
 
   const [conv] = await db

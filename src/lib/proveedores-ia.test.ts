@@ -5,17 +5,17 @@ import {
 } from "@/lib/proveedores-ia";
 
 describe("convieneOtroModelo", () => {
-  it("salta cuando el modelo está saturado, caído o ya no existe", () => {
+  it("salta cuando el modelo está saturado, caído, ya no existe o agotó su cuota", () => {
     expect(convieneOtroModelo(503)).toBe(true);
     expect(convieneOtroModelo(500)).toBe(true);
     expect(convieneOtroModelo(404)).toBe(true);
+    expect(convieneOtroModelo(429)).toBe(true);
   });
 
-  it("no salta cuando el problema es del pedido, de la cuota o de la key", () => {
+  it("no salta cuando el problema es del pedido o de la key", () => {
     expect(convieneOtroModelo(400)).toBe(false);
     expect(convieneOtroModelo(401)).toBe(false);
     expect(convieneOtroModelo(413)).toBe(false);
-    expect(convieneOtroModelo(429)).toBe(false);
   });
 
   it("no salta si el proveedor no llegó a responder", () => {

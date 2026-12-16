@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/select";
 import {
   guardarActivoWhatsapp,
   guardarCampoWhatsapp,
+  guardarConsultasWhatsapp,
   guardarRespuestaWhatsapp,
   probarWhatsapp,
   reintentarMensajesWhatsapp,
@@ -46,14 +47,15 @@ function Copiable({ etiqueta, valor, ayuda }: { etiqueta: string; valor: string;
 }
 
 /**
- * El encendido y el modo de respuesta se muestran con `useOptimistic` sobre las
- * props: cambian apenas se tocan, y al terminar la action valen lo que diga el
- * servidor (las dos actions revalidan /ajustes), así que un error vuelve solo
- * al valor guardado.
+ * El encendido, las consultas y el modo de respuesta se muestran con
+ * `useOptimistic` sobre las props: cambian apenas se tocan, y al terminar la
+ * action valen lo que diga el servidor (las tres actions revalidan /ajustes),
+ * así que un error vuelve solo al valor guardado.
  */
 export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
   const [activo, mostrarActivo] = useOptimistic(estado.activo);
   const [respuesta, mostrarRespuesta] = useOptimistic(estado.respuesta);
+  const [consultas, mostrarConsultas] = useOptimistic(estado.consultas);
   const [prueba, setPrueba] = useState<{ ok: boolean; texto: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, startTransition] = useTransition();
@@ -74,7 +76,7 @@ export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
     <SeccionColapsable
       icono={MessageCircle}
       titulo="WhatsApp"
-      descripcion="Recibir fotos de comprobantes por WhatsApp. Cada foto recorre el mismo camino que una subida a la bandeja de entrada. Necesita una app de Meta con el producto WhatsApp y esta ruta abierta a internet (Tailscale Funnel); los pasos están en el README."
+      descripcion="Recibir fotos de comprobantes por WhatsApp y hacerle preguntas al asistente. Cada foto recorre el mismo camino que una subida a la bandeja de entrada. Necesita una app de Meta con el producto WhatsApp y esta ruta abierta a internet (Tailscale Funnel); los pasos están en el README."
     >
       <div className="flex flex-col gap-3">
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/60 px-3 py-2.5">
@@ -137,7 +139,7 @@ export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
           etiqueta="Números autorizados"
           valor={estado.numeros}
           porDefecto=""
-          ayuda="De quién se aceptan fotos, con código de país y separados por coma (59899123456). Un mensaje de cualquier otro número se ignora sin contestar."
+          ayuda="De quién se aceptan fotos y consultas, con código de país y separados por coma (59899123456). Un mensaje de cualquier otro número se ignora sin contestar."
           permiteVacio
           onGuardar={(v) => guardarCampoWhatsapp("numeros", v).then(desenvolver)}
         />
@@ -166,9 +168,41 @@ export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
           <p className="text-[11.5px] text-muted-foreground">
             A lo sumo un mensaje por foto. &quot;Algo para hacer&quot; es que no
             se pudo leer, que ya estaba cargada o que quedó en la bandeja para
-            revisar.
+            revisar. Las consultas al asistente siempre se contestan.
           </p>
         </div>
+
+        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/60 px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={consultas}
+            disabled={ocupado}
+            onChange={(e) => {
+              const nuevo = e.target.checked;
+              guardar(
+                () => mostrarConsultas(nuevo),
+                () => guardarConsultasWhatsapp(nuevo).then(desenvolver)
+              );
+            }}
+            className="mt-0.5 h-3.5 w-3.5 accent-primary"
+          />
+          <span>
+            <span className="text-[12.5px] font-medium">Consultas al asistente</span>
+            <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
+              Un mensaje de texto se le pregunta al asistente y la respuesta
+              llega por WhatsApp. Cada número tiene su conversación, que se ve
+              en el asistente; después de 2 horas sin mensajes, o al mandar
+              &quot;nueva&quot;, empieza otra. Una pregunta que ya se hizo en
+              la misma conversación se ignora. Apagado, un texto recibe el
+              aviso de que sólo se leen fotos y no gasta cuota de IA.
+            </span>
+            <span className="mt-1 block text-[11.5px] text-muted-foreground">
+              Las respuestas llevan montos, comercios, ítems y categorías: pasan
+              por Meta y quedan en el historial de WhatsApp del teléfono.
+              Ninguna lleva datos de tarjetas.
+            </span>
+          </span>
+        </label>
 
         <CampoTexto
           etiqueta="URL de la API de Meta"

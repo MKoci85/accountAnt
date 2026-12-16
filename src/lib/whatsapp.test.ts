@@ -76,13 +76,13 @@ describe("mensajesDeWebhook", () => {
     expect(pdf.mediaId).toBeNull();
   });
 
-  it("un texto llega sin mediaId, para poder contestar que sólo se leen fotos", () => {
+  it("un texto llega sin mediaId y con su texto, que va al asistente", () => {
     expect(
       mensajesDeWebhook(
-        webhook([{ id: "t", from: "1", type: "text", text: { body: "hola" } }]),
+        webhook([{ id: "t", from: "1", type: "text", text: { body: " hola " } }]),
         ID_NUMERO
       )
-    ).toEqual([{ id: "t", remitente: "1", mediaId: null }]);
+    ).toEqual([{ id: "t", remitente: "1", mediaId: null, texto: "hola" }]);
   });
 
   it("ignora los mensajes dirigidos a otro número", () => {

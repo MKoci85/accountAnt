@@ -2,65 +2,38 @@
 
 import { accion } from "@/lib/acciones-server";
 import { revalidatePath } from "next/cache";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { conversacionesIA, mensajesIA, reportesAdjuntos } from "@/db/schema";
-import {
-  leerAjuste,
-  leerApiKeyIA,
-  leerModeloIA,
-  leerTpmEfectivo,
-} from "@/lib/config-server";
-import { llamar } from "@/lib/ia-cliente";
-import {
-  estadoCuota,
-  mensajeEspera,
-  registrarUso,
-  type EstadoCuota,
-} from "@/lib/limitador-ia";
+import { conversacionesIA } from "@/db/schema";
+import type { CanalChat } from "@/db/tipos";
+import { leerTpmEfectivo } from "@/lib/config-server";
+import { vaciarRegistro } from "@/lib/registro-chat-server";
+import { estadoCuota, type EstadoCuota } from "@/lib/limitador-ia";
 import {
   configDe,
   esProveedorValido,
-  MIN_TOKENS_RESPUESTA_CHAT,
-  presupuestoRespuesta,
   PROVEEDOR_IA,
-  techoRespuestaChat,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
+import { limiteContexto } from "@/lib/chat-ia";
+import { listarAdjuntos, type ResumenAdjunto } from "@/lib/adjuntos-chat-server";
+import * as dominio from "@/lib/chat-turno-server";
 import {
-  ENCABEZADO_REPORTE,
-  estimarTokensMensaje,
-  LIMITE_CARACTERES_MENSAJE,
-  limiteContexto,
-  limpiarRespuestaChat,
-  MARCA_RESPUESTA_CORTADA,
-  podarHistorial,
-  PROMPT_SISTEMA_CHAT,
-} from "@/lib/chat-ia";
-import {
-  listarAdjuntos,
-  podarAdjuntos,
-  type ResumenAdjunto,
-} from "@/lib/adjuntos-chat-server";
+  LARGO_MAX_TITULO,
+  mensajesVivos,
+  type MensajeChat,
+  type ResultadoMensaje,
+} from "@/lib/chat-turno-server";
 
-const TITULO_POR_DEFECTO = "Nueva conversación";
-const LARGO_MAX_TITULO = 80;
+export type { MensajeChat, ResultadoMensaje };
 
 export type ResumenConversacion = {
   id: number;
   titulo: string;
   proveedor: string;
   modelo: string;
+  canal: CanalChat;
   actualizadaEn: string;
-};
-
-export type MensajeChat = {
-  id: number;
-  rol: "user" | "assistant";
-  contenido: string;
-  tokensEstimados: number;
-  esResumen: boolean;
-  creadoEn: string;
 };
 
 export type ConversacionCompleta = {
@@ -86,6 +59,7 @@ export async function listarConversaciones(): Promise<ResumenConversacion[]> {
       titulo: conversacionesIA.titulo,
       proveedor: conversacionesIA.proveedor,
       modelo: conversacionesIA.modelo,
+      canal: conversacionesIA.canal,
       actualizadaEn: conversacionesIA.actualizadaEn,
     })
     .from(conversacionesIA)
@@ -139,54 +113,15 @@ export async function obtenerConversacion(
   };
 }
 
-async function mensajesVivos(conversacionId: number): Promise<MensajeChat[]> {
-  return db
-    .select({
-      id: mensajesIA.id,
-      rol: mensajesIA.rol,
-      contenido: mensajesIA.contenido,
-      tokensEstimados: mensajesIA.tokensEstimados,
-      esResumen: mensajesIA.esResumen,
-      creadoEn: mensajesIA.creadoEn,
-    })
-    .from(mensajesIA)
-    .where(
-      and(
-        eq(mensajesIA.conversacionId, conversacionId),
-        isNull(mensajesIA.archivadoEn),
-      ),
-    )
-    .orderBy(asc(mensajesIA.id));
-}
-
 /**
  * Crea una conversación nueva con el modelo elegido.
  * @param modeloElegido Modelo a fijar para esta conversación; sin esto, el de Ajustes.
  * @returns El id de la conversación creada.
  */
 export const crearConversacion = accion(async (modeloElegido?: string): Promise<number> => {
-  const proveedor = PROVEEDOR_IA;
-  if (!(await leerApiKeyIA(proveedor))) {
-    throw new Error(
-      `No hay API key configurada para ${configDe(proveedor).nombre}. Configurala en Ajustes.`,
-    );
-  }
-  const modelo = modeloElegido?.trim() || (await leerModeloIA(proveedor));
-  const ahora = new Date().toISOString();
-
-  const [fila] = await db
-    .insert(conversacionesIA)
-    .values({
-      titulo: TITULO_POR_DEFECTO,
-      proveedor,
-      modelo,
-      creadaEn: ahora,
-      actualizadaEn: ahora,
-    })
-    .returning({ id: conversacionesIA.id });
-
+  const id = await dominio.crearConversacion({ modelo: modeloElegido });
   revalidatePath("/reportes/asistente");
-  return fila.id;
+  return id;
 });
 
 export const renombrarConversacion = accion(async (id: number, titulo: string) => {
@@ -203,24 +138,15 @@ export const renombrarConversacion = accion(async (id: number, titulo: string) =
 export const borrarConversacion = accion(async (id: number) => {
   await db.delete(conversacionesIA).where(eq(conversacionesIA.id, id));
   revalidatePath("/reportes/asistente");
+  revalidatePath("/reportes/asistente/registro");
 });
 
-export type ResultadoMensaje =
-  | {
-      ok: true;
-      mensajeUsuario: MensajeChat;
-      respuesta: MensajeChat;
-      tokensContexto: number;
-      limiteContexto: number;
-      omitidos: number;
-      cuota: EstadoCuota;
-    }
-  | {
-      ok: false;
-      error: string;
-      textoDevuelto?: string;
-      cuota?: EstadoCuota;
-    };
+/** @returns cuántos turnos se borraron del registro del chat */
+export const vaciarRegistroChat = accion(async () => {
+  const borrados = vaciarRegistro();
+  revalidatePath("/reportes/asistente/registro");
+  return borrados;
+});
 
 /**
  * Envía un mensaje del usuario a la conversación y guarda la respuesta del modelo.
@@ -234,232 +160,7 @@ export async function enviarMensaje(
   contenido: string,
   adjuntoId?: number,
 ): Promise<ResultadoMensaje> {
-  const pregunta = contenido.trim();
-  if (!pregunta) return { ok: false, error: "El mensaje está vacío" };
-
-  const adjunto =
-    adjuntoId === undefined
-      ? null
-      : ((
-          await db
-            .select()
-            .from(reportesAdjuntos)
-            .where(
-              and(
-                eq(reportesAdjuntos.id, adjuntoId),
-                eq(reportesAdjuntos.conversacionId, conversacionId),
-              ),
-            )
-            .limit(1)
-        )[0] ?? null);
-  if (adjuntoId !== undefined && !adjunto) {
-    return {
-      ok: false,
-      error: "El reporte adjunto ya no está disponible. Volvé a adjuntarlo.",
-      textoDevuelto: pregunta,
-    };
-  }
-
-  const textoFinal = adjunto
-    ? `${ENCABEZADO_REPORTE}\n\n${adjunto.json.trim()}\n\n${pregunta}`
-    : pregunta;
-
-  if (textoFinal.length > LIMITE_CARACTERES_MENSAJE) {
-    return {
-      ok: false,
-      error: `El mensaje es demasiado largo (${textoFinal.length.toLocaleString("es-UY")} caracteres, el máximo es ${LIMITE_CARACTERES_MENSAJE.toLocaleString("es-UY")}). ${
-        adjunto
-          ? "Probá con un período más corto en el reporte adjunto."
-          : "Probá con un mensaje más corto."
-      }`,
-      textoDevuelto: pregunta,
-    };
-  }
-
-  const [conv] = await db
-    .select()
-    .from(conversacionesIA)
-    .where(eq(conversacionesIA.id, conversacionId))
-    .limit(1);
-  if (!conv) {
-    return { ok: false, error: "La conversación no existe", textoDevuelto: pregunta };
-  }
-  if (!esProveedorValido(conv.proveedor)) {
-    return {
-      ok: false,
-      error: "La conversación quedó atada a un proveedor que ya no existe. Creá una nueva.",
-      textoDevuelto: pregunta,
-    };
-  }
-  const proveedor: ProveedorIA = conv.proveedor;
-  const config = configDe(proveedor);
-
-  const apiKey = await leerApiKeyIA(proveedor);
-  if (!apiKey) {
-    return {
-      ok: false,
-      error: `No hay API key configurada para ${config.nombre}. Configurala en Ajustes.`,
-      textoDevuelto: pregunta,
-    };
-  }
-
-  const tokensMensaje = estimarTokensMensaje(textoFinal);
-  const historial = await mensajesVivos(conversacionId);
-
-  const tpm = await leerTpmEfectivo(proveedor, conv.modelo);
-  const limite = limiteContexto(proveedor, tpm);
-
-  const podado = podarHistorial(
-    [
-      ...historial,
-      { rol: "user" as const, contenido: textoFinal, tokensEstimados: tokensMensaje },
-    ],
-    limite,
-  );
-
-  const tokensEntrada =
-    podado.tokensEnviados + estimarTokensMensaje(PROMPT_SISTEMA_CHAT);
-
-  const maxTokens = presupuestoRespuesta(
-    proveedor,
-    tokensEntrada,
-    { techo: techoRespuestaChat(proveedor), piso: MIN_TOKENS_RESPUESTA_CHAT },
-    tpm,
-  );
-  if (maxTokens === null) {
-    return {
-      ok: false,
-      error: `La consulta no entra en la cuota por minuto de ${config.nombre} (${tpm} tokens). Probá con un mensaje más corto o sin reporte adjunto.`,
-      textoDevuelto: pregunta,
-    };
-  }
-
-  const cuota = await estadoCuota(
-    proveedor,
-    conv.modelo,
-    tokensEntrada + maxTokens,
-  );
-  if (cuota.esperaMs > 0) {
-    return {
-      ok: false,
-      error: mensajeEspera(cuota, config.nombre, conv.modelo),
-      textoDevuelto: pregunta,
-      cuota,
-    };
-  }
-
-  const ahora = new Date().toISOString();
-  const [insertado] = await db
-    .insert(mensajesIA)
-    .values({
-      conversacionId,
-      rol: "user",
-      contenido: textoFinal,
-      tokensEstimados: tokensMensaje,
-      creadoEn: ahora,
-    })
-    .returning();
-
-  await registrarUso(proveedor, conv.modelo, tokensEntrada + maxTokens, "chat");
-
-  const r = await llamar(
-    proveedor,
-    apiKey,
-    conv.modelo,
-    {
-      systemPrompt: PROMPT_SISTEMA_CHAT,
-      mensajes: podado.mensajes.map(({ rol, contenido }) => ({ rol, contenido })),
-      timeoutMs: await leerAjuste("iaTimeoutChatMs"),
-      reintentos: 1,
-    },
-    maxTokens,
-  );
-
-  if (!r.ok) {
-    await db.delete(mensajesIA).where(eq(mensajesIA.id, insertado.id));
-    return { ok: false, error: r.error, textoDevuelto: pregunta };
-  }
-
-  const limpio = marcarSiCortada(limpiarRespuestaChat(r.texto), r.truncado);
-  if (!limpio) {
-    await db.delete(mensajesIA).where(eq(mensajesIA.id, insertado.id));
-    return {
-      ok: false,
-      error: "El modelo devolvió una respuesta vacía. Probá de nuevo o cambiá de modelo en Ajustes.",
-      textoDevuelto: pregunta,
-    };
-  }
-
-  const respondidoEn = new Date().toISOString();
-  const [respuesta] = await db
-    .insert(mensajesIA)
-    .values({
-      conversacionId,
-      rol: "assistant",
-      contenido: limpio,
-      tokensEstimados: estimarTokensMensaje(limpio),
-      creadoEn: respondidoEn,
-    })
-    .returning();
-
-  await db
-    .update(conversacionesIA)
-    .set({
-      actualizadaEn: respondidoEn,
-      ...(conv.titulo === TITULO_POR_DEFECTO
-        ? { titulo: tituloDesde(pregunta) }
-        : {}),
-    })
-    .where(eq(conversacionesIA.id, conversacionId));
-
-  if (adjunto) {
-    await db
-      .update(reportesAdjuntos)
-      .set({ pendiente: false, usadoEn: adjunto.usadoEn ?? respondidoEn })
-      .where(eq(reportesAdjuntos.id, adjunto.id));
-    await podarAdjuntos(conversacionId);
-  }
-
-  revalidatePath("/reportes/asistente");
-
-  const mensajeUsuario: MensajeChat = {
-    id: insertado.id,
-    rol: "user",
-    contenido: insertado.contenido,
-    tokensEstimados: insertado.tokensEstimados,
-    esResumen: insertado.esResumen,
-    creadoEn: insertado.creadoEn,
-  };
-
-  return {
-    ok: true,
-    mensajeUsuario,
-    respuesta: {
-      id: respuesta.id,
-      rol: "assistant",
-      contenido: respuesta.contenido,
-      tokensEstimados: respuesta.tokensEstimados,
-      esResumen: respuesta.esResumen,
-      creadoEn: respuesta.creadoEn,
-    },
-    tokensContexto:
-      historial.reduce((acc, m) => acc + m.tokensEstimados, 0) +
-      mensajeUsuario.tokensEstimados +
-      respuesta.tokensEstimados,
-    limiteContexto: limite,
-    omitidos: podado.omitidos,
-    cuota: await estadoCuota(proveedor, conv.modelo, 0),
-  };
-}
-
-function marcarSiCortada(texto: string, truncado: boolean | undefined): string {
-  return texto && truncado ? texto + MARCA_RESPUESTA_CORTADA : texto;
-}
-
-function tituloDesde(pregunta: string): string {
-  const primeraLinea = pregunta.split("\n")[0].trim();
-  if (primeraLinea.length <= LARGO_MAX_TITULO) {
-    return primeraLinea || TITULO_POR_DEFECTO;
-  }
-  return `${primeraLinea.slice(0, LARGO_MAX_TITULO - 1).trimEnd()}…`;
+  const r = await dominio.responderPregunta(conversacionId, contenido, adjuntoId);
+  if (r.ok) revalidatePath("/reportes/asistente");
+  return r;
 }
