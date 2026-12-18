@@ -64,6 +64,28 @@ describe("cruzarExactos", () => {
     expect(r.has(1)).toBe(false);
   });
 
+  it("no le deja sin gasto a una línea que sólo podía ser uno que otra tomó primero", () => {
+    const usados = new Set<number>();
+    const r = cruzarExactos(
+      [linea(0, "2026-12-04", 100), linea(1, "2026-12-04", 101.5)],
+      [gasto(10, "2026-12-04", 100), gasto(11, "2026-12-04", 98)],
+      usados
+    );
+    expect(r.get(0)).toBe(11);
+    expect(r.get(1)).toBe(10);
+    expect([...usados].sort()).toEqual([10, 11]);
+  });
+
+  it("lo cruzado en una pasada más segura no se reparte de nuevo en las siguientes", () => {
+    const r = cruzarExactos(
+      [linea(0, "2026-12-04", 100), linea(1, "2026-12-04", 100, 7)],
+      [gasto(10, "2026-12-04", 100, 7)],
+      new Set()
+    );
+    expect(r.get(1)).toBe(10);
+    expect(r.has(0)).toBe(false);
+  });
+
   it("una cuota no cruza con un gasto marcado con otro número de cuota", () => {
     const r = cruzarExactos(
       [linea(0, "2026-12-10", 6603.77, null, "LOI CUOTA 04/04")],

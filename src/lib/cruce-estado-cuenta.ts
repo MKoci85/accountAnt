@@ -35,12 +35,45 @@ function mismoComercio(linea: LineaACruzar, gasto: GastoACruzar): boolean {
 }
 
 /**
+ * Reparte gastos entre líneas para que crucen la mayor cantidad posible, con
+ * un gasto por línea a lo sumo. Cada línea prueba sus candidatos en orden; si
+ * el que quiere ya lo tomó otra, ésa busca otro de los suyos para dejárselo.
+ * @param candidatosDe los gastos posibles de cada línea, del preferido al último
+ * @returns el gasto de cada línea que consiguió uno, por índice
+ */
+function repartir(
+  indices: number[],
+  candidatosDe: Map<number, number[]>
+): Map<number, number> {
+  const gastoDe = new Map<number, number>();
+  const lineaDe = new Map<number, number>();
+  const asignar = (indice: number, vistos: Set<number>): boolean => {
+    for (const gastoId of candidatosDe.get(indice) ?? []) {
+      if (vistos.has(gastoId)) continue;
+      vistos.add(gastoId);
+      const ocupante = lineaDe.get(gastoId);
+      if (ocupante === undefined || asignar(ocupante, vistos)) {
+        lineaDe.set(gastoId, indice);
+        gastoDe.set(indice, gastoId);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const indice of indices) asignar(indice, new Set());
+  return gastoDe;
+}
+
+/**
  * Qué gasto ya cargado es cada línea: misma fecha (±1 día) y mismo importe
  * (±$2). Se reparte por pasadas, de la coincidencia más segura a la menos:
  * fecha exacta y mismo comercio, fecha exacta, ±1 día y mismo comercio, ±1
  * día. Así una línea no le gana el gasto a otra que coincidía mejor sólo por
  * venir antes en el PDF, que es como una compra quedaba sin cruzar y se
- * importaba duplicada. Entre los que empatan gana el importe más cercano.
+ * importaba duplicada. Lo que cruza en una pasada ya no se toca en las
+ * siguientes. Dentro de una pasada cada línea prefiere el importe más cercano,
+ * pero si tomarlo deja sin gasto a otra que sólo podía ser ése, se queda con
+ * otro de los suyos: se cruzan tantas líneas como se pueda.
  * @param usados gastos ya tomados; se le agregan los que se cruzan
  * @returns el gasto de cada línea cruzada, por índice
  */
@@ -57,25 +90,36 @@ export function cruzarExactos(
     { dias: TOLERANCIA_DIAS, comercio: false },
   ];
   for (const pasada of pasadas) {
-    for (const linea of lineas) {
-      if (cruzadas.has(linea.indice)) continue;
-      const elegido = candidatos
-        .filter(
-          (g) =>
-            !usados.has(g.id) &&
-            Math.abs(g.total - linea.montoPesos) <= TOLERANCIA_MONTO &&
-            distanciaEnDias(linea, g) <= pasada.dias &&
-            (!pasada.comercio || mismoComercio(linea, g)) &&
-            cuotaCompatible(linea.descripcion, g.textos)
-        )
-        .sort(
-          (a, b) =>
-            Math.abs(a.total - linea.montoPesos) - Math.abs(b.total - linea.montoPesos) ||
-            a.id - b.id
-        )[0];
-      if (!elegido) continue;
-      usados.add(elegido.id);
-      cruzadas.set(linea.indice, elegido.id);
+    const pendientes = lineas.filter((l) => !cruzadas.has(l.indice));
+    const candidatosDe = new Map(
+      pendientes.map((linea) => [
+        linea.indice,
+        candidatos
+          .filter(
+            (g) =>
+              !usados.has(g.id) &&
+              Math.abs(g.total - linea.montoPesos) <= TOLERANCIA_MONTO &&
+              distanciaEnDias(linea, g) <= pasada.dias &&
+              (!pasada.comercio || mismoComercio(linea, g)) &&
+              cuotaCompatible(linea.descripcion, g.textos)
+          )
+          .sort(
+            (a, b) =>
+              Math.abs(a.total - linea.montoPesos) - Math.abs(b.total - linea.montoPesos) ||
+              a.id - b.id
+          )
+          .map((g) => g.id),
+      ])
+    );
+    const reparto = repartir(
+      pendientes.map((l) => l.indice),
+      candidatosDe
+    );
+    for (const linea of pendientes) {
+      const gastoId = reparto.get(linea.indice);
+      if (gastoId === undefined) continue;
+      usados.add(gastoId);
+      cruzadas.set(linea.indice, gastoId);
     }
   }
   return cruzadas;

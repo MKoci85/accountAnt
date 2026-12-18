@@ -96,6 +96,32 @@ function argumentosDe(crudo: unknown): Record<string, unknown> {
 }
 
 /**
+ * Por qué terminó una respuesta, para el registro del asistente: el motivo de
+ * una incompleta (`max_output_tokens`, `content_filter`), `failed` con el
+ * código de error, `refusal` si el modelo se negó, `empty` si dijo que terminó
+ * sin texto ni herramientas, o el `status` tal cual. Del error sólo se toma el
+ * código, no el mensaje.
+ */
+function motivoDeFin(
+  cuerpo: Record<string, unknown>,
+  rechazo: boolean,
+  vacia: boolean,
+): string | undefined {
+  const estado = typeof cuerpo.status === "string" ? cuerpo.status : undefined;
+  if (estado === "incomplete") {
+    const motivo = (cuerpo.incomplete_details as { reason?: unknown } | null)?.reason;
+    return typeof motivo === "string" ? motivo : estado;
+  }
+  if (estado === "failed") {
+    const codigo = (cuerpo.error as { code?: unknown } | null)?.code;
+    return typeof codigo === "string" ? `failed:${codigo}` : estado;
+  }
+  if (rechazo) return "refusal";
+  if (estado === "completed" && vacia) return "empty";
+  return estado;
+}
+
+/**
  * Lee la respuesta de `POST /v1/responses`. Unos argumentos que no son JSON
  * válido llegan como `{}`: la validación de la herramienta le devuelve el
  * error al modelo en vez de cortar el turno.
@@ -113,9 +139,10 @@ export function leerRespuestaOpenAI(json: unknown): RespuestaOpenAILeida {
       )
     : [];
 
-  const texto = partes
+  const contenidos = partes
     .filter((p) => p.type === "message" && Array.isArray(p.content))
-    .flatMap((p) => p.content as unknown[])
+    .flatMap((p) => p.content as unknown[]);
+  const texto = contenidos
     .map((c) => {
       const contenido = c as { type?: unknown; text?: unknown };
       return contenido?.type === "output_text" && typeof contenido.text === "string"
@@ -136,9 +163,11 @@ export function leerRespuestaOpenAI(json: unknown): RespuestaOpenAILeida {
       : [],
   );
 
-  const detalles = cuerpo.incomplete_details as { reason?: unknown } | undefined;
-  const truncado =
-    cuerpo.status === "incomplete" && detalles?.reason === "max_output_tokens";
+  const rechazo = contenidos.some(
+    (c) => (c as { type?: unknown } | null)?.type === "refusal",
+  );
+  const finishReason = motivoDeFin(cuerpo, rechazo, !texto && llamadas.length === 0);
+  const truncado = finishReason === "max_output_tokens";
   const uso = (cuerpo.usage ?? {}) as {
     input_tokens?: unknown;
     output_tokens?: unknown;
@@ -149,11 +178,7 @@ export function leerRespuestaOpenAI(json: unknown): RespuestaOpenAILeida {
     llamadas,
     partes,
     truncado,
-    ...(truncado
-      ? { finishReason: "max_output_tokens" }
-      : typeof cuerpo.status === "string"
-        ? { finishReason: cuerpo.status }
-        : {}),
+    ...(finishReason ? { finishReason } : {}),
     ...(typeof uso.input_tokens === "number" ? { tokensEntrada: uso.input_tokens } : {}),
     ...(typeof uso.output_tokens === "number" ? { tokensSalida: uso.output_tokens } : {}),
   };

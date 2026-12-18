@@ -9,7 +9,7 @@ import {
   itemsSimilaresDescartados,
   gastoItems,
 } from "@/db/schema";
-import { and, asc, count, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, or, sql } from "drizzle-orm";
 import {
   agruparItemsSimilares,
   claveItemExacta,
@@ -412,7 +412,7 @@ export async function buscarItemsCatalogo(query: string) {
   const q = query.trim();
   if (!q) return [];
 
-  const patron = `%${q}%`;
+  const buscado = q.toLowerCase();
   return db
     .select({
       id: itemsCatalogo.id,
@@ -428,10 +428,10 @@ export async function buscarItemsCatalogo(query: string) {
     .innerJoin(categorias, eq(itemsCatalogo.categoriaId, categorias.id))
     .where(
       or(
-        like(itemsCatalogo.nombre, patron),
-        like(itemsCatalogo.marca, patron),
-        like(itemsCatalogo.descripcion, patron),
-        sql`exists (select 1 from ${itemsAliasTicket} where ${itemsAliasTicket.itemCatalogoId} = ${itemsCatalogo.id} and ${itemsAliasTicket.texto} like ${patron})`
+        sql`instr(minusculas(${itemsCatalogo.nombre}), ${buscado}) > 0`,
+        sql`instr(minusculas(${itemsCatalogo.marca}), ${buscado}) > 0`,
+        sql`instr(minusculas(${itemsCatalogo.descripcion}), ${buscado}) > 0`,
+        sql`exists (select 1 from ${itemsAliasTicket} where ${itemsAliasTicket.itemCatalogoId} = ${itemsCatalogo.id} and instr(minusculas(${itemsAliasTicket.texto}), ${buscado}) > 0)`
       )
     )
     .orderBy(asc(itemsCatalogo.nombre))

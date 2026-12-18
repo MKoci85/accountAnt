@@ -36,7 +36,7 @@ export const obtenerOCrearProveedorCfe = accion(async (datos: {
   const [existente] = await db
     .select()
     .from(proveedoresCfe)
-    .where(sql`lower(${proveedoresCfe.nombre}) = lower(${nombreLimpio})`)
+    .where(sql`minusculas(${proveedoresCfe.nombre}) = ${nombreLimpio.toLowerCase()}`)
     .limit(1);
   if (existente) {
     if (existente.probarSinMapeo || !probarSiSoportado(existente.formato, datos.probarSinMapeo)) {
@@ -84,7 +84,7 @@ export const editarProveedorCfe = accion(async (
     .from(proveedoresCfe)
     .where(
       and(
-        sql`lower(${proveedoresCfe.nombre}) = lower(${nombreLimpio})`,
+        sql`minusculas(${proveedoresCfe.nombre}) = ${nombreLimpio.toLowerCase()}`,
         ne(proveedoresCfe.id, id)
       )
     )

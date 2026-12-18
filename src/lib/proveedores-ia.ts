@@ -52,17 +52,37 @@ const OPENAI_NO_CONVERSACIONAL =
   /audio|realtime|tts|transcribe|image|search|instruct|codex|computer|diarize|embedding|moderation/;
 
 /**
+ * Si la fecha de retiro de un modelo ya pasó. Se acepta en segundos Unix (como
+ * el `created` del listado) o como texto de fecha; una que no se entiende no
+ * cuenta como pasada, para no esconder un modelo que todavía anda.
+ */
+function yaSeRetiro(fecha: unknown, ahora: number): boolean {
+  const ms =
+    typeof fecha === "number"
+      ? fecha * 1000
+      : typeof fecha === "string"
+        ? Date.parse(fecha)
+        : Number.NaN;
+  return Number.isFinite(ms) && ms <= ahora;
+}
+
+/**
  * Modelos de OpenAI que sirven para leer texto e imágenes, del listado de la
- * API. Los que ya tienen fecha de retiro no se sugieren.
+ * API. Los que ya se retiraron no se sugieren; uno con retiro anunciado para
+ * más adelante sí, porque todavía responde.
  * @param json respuesta de `/v1/models`.
+ * @param ahora el momento contra el que se compara la fecha de retiro, en ms.
  * @returns ids de los modelos `gpt-`, o `null` si el formato no es el esperado.
  */
-export function modelosDeOpenAI(json: unknown): string[] | null {
+export function modelosDeOpenAI(
+  json: unknown,
+  ahora: number = Date.now(),
+): string[] | null {
   const filas = filasDe<ModeloOpenAI>(json, "data");
   if (!filas) return null;
   return soloIds(
     filas
-      .filter((m) => m?.shutdown_date === null || m?.shutdown_date === undefined)
+      .filter((m) => !yaSeRetiro(m?.shutdown_date, ahora))
       .map((m) => m?.id),
   ).filter(
     (id) => id.startsWith("gpt-") && !OPENAI_NO_CONVERSACIONAL.test(id),

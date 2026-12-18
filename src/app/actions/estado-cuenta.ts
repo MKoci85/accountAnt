@@ -12,6 +12,7 @@ import {
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { parsearEstadoCuenta } from "@/lib/estado-cuenta";
+import { esImporteValido } from "@/lib/formato";
 import { interpretarEstadoCuentaConIA, type FuenteIA } from "@/lib/ia-server";
 import {
   analizarPdf,
@@ -135,6 +136,13 @@ export const importarMovimientos = accion(async (
   }
   if (estadoCuentaId !== undefined && !Number.isInteger(estadoCuentaId)) {
     throw new Error("El estado de cuenta a importar no es válido.");
+  }
+  const sinImporte = seleccion.findIndex((l) => !esImporteValido(l?.montoPesos));
+  if (sinImporte !== -1) {
+    const descripcion = seleccion[sinImporte]?.descripcion;
+    throw new Error(
+      `El importe de ${typeof descripcion === "string" ? `"${descripcion}"` : "una línea"} no es válido: tiene que ser mayor que cero y con dos decimales a lo sumo.`
+    );
   }
   const resultado = await importacion.importarMovimientos(seleccion, estadoCuentaId, asignaciones);
   revalidarGastos();

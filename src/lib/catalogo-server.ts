@@ -71,7 +71,7 @@ export async function buscarItemPorNombreExacto(nombre: string) {
     .select(seleccion)
     .from(itemsCatalogo)
     .innerJoin(categorias, eq(itemsCatalogo.categoriaId, categorias.id))
-    .where(sql`lower(${itemsCatalogo.nombre}) = lower(${nombre})`)
+    .where(sql`minusculas(${itemsCatalogo.nombre}) = ${nombre.toLowerCase()}`)
     .limit(1);
   if (porNombre) return { item: porNombre, alias: null };
 
@@ -83,7 +83,7 @@ export async function buscarItemPorNombreExacto(nombre: string) {
       itemsAliasTicket,
       eq(itemsAliasTicket.itemCatalogoId, itemsCatalogo.id)
     )
-    .where(sql`lower(${itemsAliasTicket.texto}) = lower(${nombre})`)
+    .where(sql`minusculas(${itemsAliasTicket.texto}) = ${nombre.toLowerCase()}`)
     .limit(1);
   if (porAlias) {
     const { alias, ...item } = porAlias;

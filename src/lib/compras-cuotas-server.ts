@@ -220,7 +220,7 @@ function lineasDeCuota(tx: Tx, ctx: ContextoCuota, importe: number) {
     tx
       .select({ id: categorias.id })
       .from(categorias)
-      .where(sql`lower(${categorias.nombre}) = lower(${CATEGORIA_BANCARIO})`)
+      .where(sql`minusculas(${categorias.nombre}) = ${CATEGORIA_BANCARIO.toLowerCase()}`)
       .get()?.id ?? grupos[0]?.categoriaId;
   const filas = lineas.map((l) => ({
     descripcion: etiqueta,

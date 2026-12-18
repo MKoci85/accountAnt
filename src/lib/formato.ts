@@ -16,6 +16,20 @@ export function redondearCentavos(monto: number): number {
   return Number(monto.toFixed(2));
 }
 
+/**
+ * Si un importe se puede guardar como el de una compra: un número finito,
+ * mayor que cero y con dos decimales a lo sumo. Un negativo es un descuento,
+ * que no se importa como gasto, y un tercer decimal es un error de tipeo.
+ */
+export function esImporteValido(monto: unknown): monto is number {
+  return (
+    typeof monto === "number" &&
+    Number.isFinite(monto) &&
+    monto > 0 &&
+    redondearCentavos(monto) === monto
+  );
+}
+
 export function formatearMonto(monto: number, opciones?: { decimales?: number }) {
   const redondeado = redondearCentavos(monto);
   const decimales = opciones?.decimales;

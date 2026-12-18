@@ -22,6 +22,7 @@ import {
 } from "@/components/comercio-de-linea";
 import { diasEntre } from "@/lib/fechas";
 import {
+  esImporteValido,
   formatearFechaCorta,
   formatearFechaLarga,
   formatearMonto,
@@ -56,10 +57,13 @@ function formatearPesos(monto: number) {
   return formatearMonto(monto, { decimales: 2 });
 }
 
-/** El monto que se va a importar, o `null` si lo tipeado no se entiende. */
+/**
+ * El monto que se va a importar, o `null` si lo tipeado no se entiende o no es
+ * un importe de compra (cero, negativo o con más de dos decimales).
+ */
 export function montoFinal(linea: LineaEditable): number | null {
   const editado = parsearMonto(linea.montoEditado);
-  return editado !== null && editado !== 0 ? editado : null;
+  return esImporteValido(editado) ? editado : null;
 }
 
 function montoInvalido(linea: LineaEditable) {
@@ -684,8 +688,8 @@ export function TotalesImportacion({
         {conMontoInvalido > 0 && (
           <div className="text-[12px] text-destructive">
             {conMontoInvalido === 1
-              ? "1 marcada sin monto en pesos queda afuera"
-              : `${conMontoInvalido} marcadas sin monto en pesos quedan afuera`}
+              ? "1 marcada sin un monto en pesos válido queda afuera"
+              : `${conMontoInvalido} marcadas sin un monto en pesos válido quedan afuera`}
           </div>
         )}
         {error && <div className="text-[12px] text-destructive">{error}</div>}

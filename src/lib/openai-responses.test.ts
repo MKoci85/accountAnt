@@ -50,6 +50,33 @@ describe("leerRespuestaOpenAI", () => {
     expect(r.truncado).toBe(true);
     expect(r.finishReason).toBe("max_output_tokens");
   });
+
+  it("distingue por qué terminó sin cortar el turno ante un formato inesperado", () => {
+    const motivo = (cuerpo: unknown) => leerRespuestaOpenAI(cuerpo).finishReason;
+    expect(
+      motivo({ status: "incomplete", incomplete_details: { reason: "content_filter" } }),
+    ).toBe("content_filter");
+    expect(motivo({ status: "incomplete", incomplete_details: null })).toBe("incomplete");
+    expect(
+      motivo({ status: "failed", error: { code: "server_error", message: "x" } }),
+    ).toBe("failed:server_error");
+    expect(motivo({ status: "failed", error: null })).toBe("failed");
+    expect(
+      motivo({
+        status: "completed",
+        output: [
+          { type: "message", content: [{ type: "refusal", refusal: "No puedo" }] },
+        ],
+      }),
+    ).toBe("refusal");
+    expect(motivo({ status: "completed", output: [] })).toBe("empty");
+    expect(motivo({ status: "queued" })).toBe("queued");
+    expect(motivo(null)).toBeUndefined();
+    expect(
+      leerRespuestaOpenAI({ status: "incomplete", incomplete_details: { reason: "content_filter" } })
+        .truncado,
+    ).toBe(false);
+  });
 });
 
 describe("cuerpoOpenAI", () => {

@@ -177,7 +177,7 @@ export async function importarMovimientos(
   const [itemGenerico] = await db
     .select()
     .from(itemsCatalogo)
-    .where(sql`lower(${itemsCatalogo.nombre}) = lower(${ITEM_PAGO_TARJETA})`)
+    .where(sql`minusculas(${itemsCatalogo.nombre}) = ${ITEM_PAGO_TARJETA.toLowerCase()}`)
     .limit(1);
 
   const emisorIdPorNombre = new Map<string, number>();

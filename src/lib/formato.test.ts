@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   aISO,
   esFechaISOValida,
+  esImporteValido,
   formatearMonto,
   parsearMonto,
 } from "@/lib/formato";
@@ -65,5 +66,27 @@ describe("esFechaISOValida", () => {
     expect(esFechaISOValida("2026-00-10")).toBe(false);
     expect(esFechaISOValida("2026-04-31")).toBe(false);
     expect(esFechaISOValida("2026-02-29")).toBe(false);
+  });
+});
+
+describe("esImporteValido", () => {
+  it("acepta un importe positivo entero o con uno o dos decimales", () => {
+    expect(esImporteValido(500)).toBe(true);
+    expect(esImporteValido(125.5)).toBe(true);
+    expect(esImporteValido(125.45)).toBe(true);
+    expect(esImporteValido(parsearMonto("1.234,56"))).toBe(true);
+  });
+
+  it("rechaza cero, negativos y más de dos decimales", () => {
+    expect(esImporteValido(0)).toBe(false);
+    expect(esImporteValido(-500)).toBe(false);
+    expect(esImporteValido(parsearMonto("125,456"))).toBe(false);
+  });
+
+  it("rechaza lo que no es un número finito", () => {
+    expect(esImporteValido(null)).toBe(false);
+    expect(esImporteValido("500")).toBe(false);
+    expect(esImporteValido(Number.NaN)).toBe(false);
+    expect(esImporteValido(Number.POSITIVE_INFINITY)).toBe(false);
   });
 });

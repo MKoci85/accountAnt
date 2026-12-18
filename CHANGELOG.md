@@ -2,6 +2,25 @@
 
 Los cambios de cada versión de AccountAnt. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.1.2] - Sin publicar
+
+### Corregido
+
+- **Estado de cuenta: ya no se puede importar un monto negativo o con más de dos decimales.** El monto en pesos de una compra sin cotización aceptaba `-500` o `125,456`, y se guardaba como total del gasto. Ahora el campo lo marca como inválido, la línea queda afuera, y si igual llega al servidor la importación se rechaza con un mensaje.
+- **Estado de cuenta: una línea ya no le saca a otra el único gasto con el que podía cruzar.** Con dos líneas parecidas el mismo día, la primera tomaba el gasto de importe más cercano aunque tuviera otro posible, y la segunda quedaba como posible duplicado para decidir a mano. Ahora se cruzan todas las que se puedan, con el mismo orden de prioridad: fecha exacta y mismo comercio primero.
+- **Buscar sin distinguir mayúsculas también con tildes y eñes.** Al cargar un ítem del catálogo por su nombre o su alias, al dar de alta un proveedor de CFE y en el buscador de ítems del catálogo, "CAFÉ" y "café" no se reconocían como lo mismo: podía crearse un ítem o un proveedor repetido, o no aparecer en la búsqueda.
+
+### Cambiado
+
+- **Ajustes → OpenAI: "Actualizar modelos" sugiere también los modelos con retiro anunciado para más adelante**, que todavía responden. Sólo se dejan de sugerir los que ya se retiraron.
+- **Registro del asistente con OpenAI: dice por qué terminó cada respuesta**: cortada por tokens, frenada por el filtro de contenido, fallida (con el código de error), rechazada por el modelo o vacía, en vez de "incomplete" o "completed" para todo.
+
+### Interno
+
+- `esImporteValido` (`lib/formato.ts`), con tests, valida el monto de cada línea a importar en el cliente y en la acción `importarMovimientos`.
+- `cruzarExactos` reparte cada pasada con caminos aumentantes (`repartir`), con tests del caso que antes quedaba sin cruzar y de que lo cruzado en una pasada no se reasigna en las siguientes.
+- Las comparaciones sin mayúsculas en SQL usan `minusculas()` con el valor pasado a minúsculas en JS, en vez de `lower()` o `LIKE`, que sólo conocen ASCII.
+
 ## [0.1.1] - Sin publicar
 
 ### Agregado

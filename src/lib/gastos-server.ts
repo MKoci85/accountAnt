@@ -100,7 +100,7 @@ export async function obtenerIdItemPagoTarjeta() {
   const [item] = await db
     .select({ id: itemsCatalogo.id })
     .from(itemsCatalogo)
-    .where(sql`lower(${itemsCatalogo.nombre}) = lower(${ITEM_PAGO_TARJETA})`)
+    .where(sql`minusculas(${itemsCatalogo.nombre}) = ${ITEM_PAGO_TARJETA.toLowerCase()}`)
     .limit(1);
   return item?.id;
 }
