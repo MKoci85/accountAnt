@@ -30,7 +30,11 @@ export default async function AjustesPage() {
         </p>
       </div>
 
-      <ConfiguracionIaDialog estado={estadoIA} limitador={limitador} />
+      <ConfiguracionIaDialog
+        activo={estadoIA.activo}
+        estados={estadoIA.estados}
+        limitador={limitador}
+      />
 
       <ConfiguracionBandeja ajustes={ajustesBandeja} />
       <ConfiguracionWhatsapp estado={whatsapp} />

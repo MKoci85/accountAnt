@@ -27,17 +27,17 @@ export default async function EstadosCuentaPage() {
           Estado de cuenta
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Subí el PDF del estado de cuenta de tu tarjeta y cargá de una lo que
-          hoy queda afuera: combustible, telepeaje y suscripciones. Cada línea
-          es una compra distinta — la foto de un ticket, que es UNA compra con
-          varios ítems, se lee desde Nuevo gasto.
+          Subí el PDF del resumen de la tarjeta. Cada línea se cruza con lo que
+          ya cargaste: lo que ya está queda vinculado, lo que falta se carga y,
+          si algo se parece a un gasto tuyo sin coincidir del todo, te pregunta
+          antes. Imprimilo con el encabezado: la fecha de cierre hace falta.
         </p>
       </div>
 
       <EstadoCuentaView
         categorias={categorias}
         emisores={emisores.map(({ id, nombre, ruc }) => ({ id, nombre, ruc }))}
-        hayApiKeyIA={ia !== null}
+        hayApiKeyIA={ia?.lecturas ?? false}
         borradorInicial={borrador}
       />
 

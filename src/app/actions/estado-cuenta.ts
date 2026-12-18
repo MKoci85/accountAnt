@@ -16,6 +16,7 @@ import { interpretarEstadoCuentaConIA, type FuenteIA } from "@/lib/ia-server";
 import {
   analizarPdf,
   descartarSinImportar,
+  fijarCierre,
   borrarPdfEstadoCuenta,
   type ResultadoAnalisisEstadoCuenta,
 } from "@/lib/estado-cuenta-server";
@@ -104,6 +105,19 @@ export async function analizarEstadoCuentaConIA(
     }
   );
 }
+
+/**
+ * Fija la fecha de cierre de un estado de cuenta cuyo PDF no la traía y
+ * devuelve el análisis cruzado de nuevo. Sin ella no se puede importar.
+ */
+export const fijarCierreEstadoCuenta = accion(async (estadoCuentaId: number, cierre: string) => {
+  if (!Number.isInteger(estadoCuentaId) || typeof cierre !== "string") {
+    throw new Error("La fecha de cierre no es válida.");
+  }
+  const analisis = await fijarCierre(estadoCuentaId, cierre);
+  revalidatePath("/estado-cuenta");
+  return analisis;
+});
 
 /**
  * Importa las líneas elegidas de un estado de cuenta como gastos y deja

@@ -7,8 +7,8 @@ import { db } from "@/db";
 import { conversacionesIA, reportesAdjuntos } from "@/db/schema";
 import { exportarReporteJSON } from "@/app/actions/reportes";
 import type { FiltrosReporte } from "@/db/tipos";
-import { leerTpmEfectivo } from "@/lib/config-server";
-import { esProveedorValido, PROVEEDOR_IA, type ProveedorIA } from "@/lib/proveedores-ia";
+import { leerProveedorIA, leerTpmEfectivo } from "@/lib/config-server";
+import { configDe, esProveedorValido, type ProveedorIA } from "@/lib/proveedores-ia";
 import { estimarTokensMensaje, limiteContexto } from "@/lib/chat-ia";
 import { crearConversacion } from "@/lib/chat-turno-server";
 import {
@@ -19,13 +19,14 @@ import {
 } from "@/lib/adjuntos-chat-server";
 
 export type DestinoAnalisis =
-  | { tipo: "nueva"; modelo?: string }
+  | { tipo: "nueva"; proveedor?: string; modelo?: string }
   | { tipo: "existente"; conversacionId: number };
 
 export type DestinoPosible = {
   id: number;
   titulo: string;
   modelo: string;
+  proveedorNombre: string;
   actualizadaEn: string;
   tokensReporte: number;
   entra: boolean;
@@ -50,17 +51,20 @@ export async function destinosParaReporte(filtros: FiltrosReporte): Promise<{
     .orderBy(desc(conversacionesIA.actualizadaEn));
 
   const tokensReporte = estimarTokensMensaje(json);
-  const continuables = filas.filter((c) => esProveedorValido(c.proveedor));
+  const continuables = filas.flatMap((c) =>
+    esProveedorValido(c.proveedor) ? [{ ...c, proveedor: c.proveedor }] : [],
+  );
   const conversaciones = await Promise.all(
     continuables.map(async (c): Promise<DestinoPosible> => {
       const limite = limiteContexto(
-        PROVEEDOR_IA,
-        await leerTpmEfectivo(PROVEEDOR_IA, c.modelo),
+        c.proveedor,
+        await leerTpmEfectivo(c.proveedor, c.modelo),
       );
       return {
         id: c.id,
         titulo: c.titulo,
         modelo: c.modelo,
+        proveedorNombre: configDe(c.proveedor).nombre,
         actualizadaEn: c.actualizadaEn,
         tokensReporte,
         entra: tokensReporte <= limite,
@@ -88,7 +92,10 @@ export const prepararReporteParaChat = accion(async (
 ): Promise<{ conversacionId: number; adjunto: ResumenAdjunto }> => {
   const conversacionId =
     destino.tipo === "nueva"
-      ? await crearConversacion({ modelo: destino.modelo })
+      ? await crearConversacion({
+          proveedor: destino.proveedor,
+          modelo: destino.modelo,
+        })
       : destino.conversacionId;
 
   const [conv] = await db
@@ -100,7 +107,7 @@ export const prepararReporteParaChat = accion(async (
 
   const proveedor: ProveedorIA = esProveedorValido(conv.proveedor)
     ? conv.proveedor
-    : PROVEEDOR_IA;
+    : await leerProveedorIA();
 
   const json = await exportarReporteJSON(filtros);
   const ahora = new Date().toISOString();
@@ -181,7 +188,7 @@ export const reutilizarAdjunto = accion(async (
   const proveedor: ProveedorIA =
     conv && esProveedorValido(conv.proveedor)
       ? conv.proveedor
-      : PROVEEDOR_IA;
+      : await leerProveedorIA();
 
   return {
     id: fila.id,

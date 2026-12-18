@@ -5,6 +5,7 @@ import {
   leerApiKeyIA,
   leerModeloIA,
   leerModelosRespaldo,
+  leerProveedorIA,
   leerTpmEfectivo,
 } from "@/lib/config-server";
 import {
@@ -22,7 +23,6 @@ import {
   convieneOtroModelo,
   estimarTokensEntrada,
   presupuestoRespuesta,
-  PROVEEDOR_IA,
 } from "@/lib/proveedores-ia";
 import { redactarDatosPersonales } from "@/lib/pdf";
 import {
@@ -160,7 +160,7 @@ async function extraerConIA(
   | { ok: true; texto: string; aviso?: string }
   | { ok: false; error: string }
 > {
-  const proveedor = PROVEEDOR_IA;
+  const proveedor = await leerProveedorIA();
   const apiKey = await leerApiKeyIA(proveedor);
   if (!apiKey) {
     return {

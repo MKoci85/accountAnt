@@ -16,6 +16,7 @@ import { aISO, mesEnCurso } from "@/lib/formato";
 
 export const rangos = [
   { key: "mes", label: "Este mes" },
+  { key: "mesAnterior", label: "Mes anterior" },
   { key: "3m", label: "Últimos 3 meses" },
   { key: "6m", label: "Últimos 6 meses" },
   { key: "anio", label: "Este año" },
@@ -32,6 +33,11 @@ export function resolverRango(rango: RangoKey): { desde: string; hasta: string }
   switch (rango) {
     case "mes":
       return mesEnCurso(hoy);
+    case "mesAnterior":
+      return {
+        desde: iso(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1)),
+        hasta: iso(new Date(hoy.getFullYear(), hoy.getMonth(), 0)),
+      };
     case "3m":
       return { desde: iso(new Date(hoy.getFullYear(), hoy.getMonth() - 2, 1)), hasta };
     case "6m":

@@ -6,13 +6,12 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { conversacionesIA } from "@/db/schema";
 import type { CanalChat } from "@/db/tipos";
-import { leerTpmEfectivo } from "@/lib/config-server";
+import { leerProveedorIA, leerTpmEfectivo } from "@/lib/config-server";
 import { vaciarRegistro } from "@/lib/registro-chat-server";
 import { estadoCuota, type EstadoCuota } from "@/lib/limitador-ia";
 import {
   configDe,
   esProveedorValido,
-  PROVEEDOR_IA,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
 import { limiteContexto } from "@/lib/chat-ia";
@@ -86,7 +85,7 @@ export async function obtenerConversacion(
 
   const proveedor: ProveedorIA = esProveedorValido(conv.proveedor)
     ? conv.proveedor
-    : PROVEEDOR_IA;
+    : await leerProveedorIA();
 
   const limite = limiteContexto(
     proveedor,
@@ -114,12 +113,19 @@ export async function obtenerConversacion(
 }
 
 /**
- * Crea una conversación nueva con el modelo elegido.
- * @param modeloElegido Modelo a fijar para esta conversación; sin esto, el de Ajustes.
+ * Crea una conversación nueva con el proveedor y el modelo elegidos.
+ * @param eleccion Proveedor y modelo a fijar para esta conversación; sin esto,
+ *   el proveedor activo y su modelo de Ajustes.
  * @returns El id de la conversación creada.
  */
-export const crearConversacion = accion(async (modeloElegido?: string): Promise<number> => {
-  const id = await dominio.crearConversacion({ modelo: modeloElegido });
+export const crearConversacion = accion(async (eleccion?: {
+  proveedor?: string;
+  modelo?: string;
+}): Promise<number> => {
+  const id = await dominio.crearConversacion({
+    proveedor: eleccion?.proveedor,
+    modelo: eleccion?.modelo,
+  });
   revalidatePath("/reportes/asistente");
   return id;
 });

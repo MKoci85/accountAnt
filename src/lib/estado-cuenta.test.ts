@@ -11,6 +11,8 @@ import {
   parsearMonto,
   separarDescuentos,
   mismoEstadoCuenta,
+  cierreSugerido,
+  problemaConCierre,
   type MovimientoEstadoCuenta,
 } from "@/lib/estado-cuenta";
 import type { FilaPdf, FragmentoPdf } from "@/lib/pdf";
@@ -494,5 +496,43 @@ describe("cuotas", () => {
       cuotaNumero: 2,
       cuotasTotal: 4,
     });
+  });
+});
+
+describe("fecha de cierre ingresada a mano", () => {
+  const mov = (fecha: string, descripcion: string, monto = 100): MovimientoEstadoCuenta => ({
+    fecha,
+    descripcion,
+    monto,
+    moneda: "UYU",
+  });
+  const movimientos = [
+    mov("2026-08-22", "LOI ( VTA WEB) Sucurs CUOTA 04/04", 6603.77),
+    mov("2026-11-09", "ANCAP SERVICENTRO RUTA"),
+    mov("2026-12-10", "SEGURO SALDO DEUDOR", 50.86),
+    mov("2026-12-04", "DTO.BROU- ANCAP", -99.5),
+  ];
+
+  it("propone la última fecha impresa que no es de una cuota", () => {
+    expect(cierreSugerido(movimientos)).toBe("2026-12-10");
+    expect(cierreSugerido([mov("2026-08-22", "LOI CUOTA 04/04")])).toBeNull();
+  });
+
+  it("acepta un cierre en o después del último movimiento", () => {
+    expect(problemaConCierre(movimientos, "2026-12-10", "2026-12-18")).toBeNull();
+    expect(problemaConCierre(movimientos, "2026-12-12", "2026-12-18")).toBeNull();
+  });
+
+  it("rechaza un cierre anterior a un movimiento, futuro, muy lejano o mal formado", () => {
+    expect(problemaConCierre(movimientos, "2026-12-09", "2026-12-18")).not.toBeNull();
+    expect(problemaConCierre(movimientos, "2026-12-19", "2026-12-18")).not.toBeNull();
+    expect(problemaConCierre(movimientos, "2027-02-01", "2027-03-01")).not.toBeNull();
+    expect(problemaConCierre(movimientos, "2026-02-31", "2026-12-18")).not.toBeNull();
+  });
+
+  it("no toma la fecha de compra de una cuota como límite del cierre", () => {
+    expect(
+      problemaConCierre([mov("2026-08-22", "LOI CUOTA 04/04")], "2026-12-10", "2026-12-18")
+    ).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import type { FilaPdf, FragmentoPdf } from "./pdf";
-import { redondearCentavos } from "@/lib/formato";
+import { esFechaISOValida, formatearFechaCorta, redondearCentavos } from "@/lib/formato";
+import { sumarDias } from "@/lib/fechas";
 
 export type MovimientoEstadoCuenta = {
   fecha: string;
@@ -44,6 +45,46 @@ export function fecharCuotas(
       ? { ...m, fecha: cierre, fechaCompra: m.fecha }
       : m
   );
+}
+
+/**
+ * La fecha de cierre a proponer cuando el PDF no la trae: la última fecha
+ * impresa que no es de una cuota. El último movimiento de un resumen suele
+ * ser un cargo del cierre (el seguro de saldo deudor), y las cuotas no
+ * sirven porque llevan la fecha de la compra.
+ */
+export function cierreSugerido(movimientos: MovimientoEstadoCuenta[]): string | null {
+  const fechas = movimientos
+    .filter((m) => !cuotaDe(m.descripcion))
+    .map((m) => m.fechaCompra ?? m.fecha)
+    .sort();
+  return fechas.at(-1) ?? null;
+}
+
+const DIAS_MAXIMOS_HASTA_CIERRE = 45;
+
+/**
+ * Por qué una fecha de cierre ingresada a mano no puede ser la de este estado
+ * de cuenta, o null si sirve. De ella sale la fecha de cada cuota: una
+ * equivocada manda las cuotas a otro mes.
+ * @param hoy fecha ISO de hoy
+ */
+export function problemaConCierre(
+  movimientos: MovimientoEstadoCuenta[],
+  cierre: string,
+  hoy: string
+): string | null {
+  if (!esFechaISOValida(cierre)) return "La fecha de cierre no es válida.";
+  if (cierre > hoy) return "La fecha de cierre no puede ser posterior a hoy.";
+  const ultima = cierreSugerido(movimientos);
+  if (ultima === null) return null;
+  if (cierre < ultima) {
+    return `Hay movimientos hasta el ${formatearFechaCorta(ultima)}: el cierre no puede ser anterior.`;
+  }
+  if (cierre > sumarDias(ultima, DIAS_MAXIMOS_HASTA_CIERRE)) {
+    return `El último movimiento es del ${formatearFechaCorta(ultima)}: un cierre más de ${DIAS_MAXIMOS_HASTA_CIERRE} días después no puede ser de este estado de cuenta.`;
+  }
+  return null;
 }
 
 /**

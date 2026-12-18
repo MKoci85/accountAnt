@@ -66,7 +66,7 @@ export default async function NuevoGastoPage({
       ) : (
         <NuevoGastoForm
           categorias={categorias}
-          hayApiKeyIA={ia !== null}
+          hayApiKeyIA={ia?.lecturas ?? false}
           entranteInicial={entrante ?? undefined}
           umbralCuotas={umbralCuotas}
         />

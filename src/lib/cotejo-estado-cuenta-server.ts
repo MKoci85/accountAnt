@@ -14,7 +14,7 @@ import {
 import { entrantesEnConflicto, parsearItemsEntrante } from "@/lib/entrantes";
 import { and, eq, gte, isNotNull, lte, ne, sql } from "drizzle-orm";
 import {
-  cuotaCompatible,
+  cierreSugerido,
   cuotaDe,
   fecharCuotas,
   sinCuota,
@@ -43,17 +43,39 @@ import { obtenerCotizacionCacheada } from "@/lib/bcu";
 import { redondearCentavos } from "@/lib/formato";
 import type { Categoria, Emisor } from "@/db/tipos";
 import { sumarDias } from "@/lib/fechas";
+import {
+  TOLERANCIA_DIAS,
+  TOLERANCIA_MONTO,
+  cruzarExactos,
+  gastoParecido,
+  type GastoACruzar,
+  type LineaACruzar,
+} from "@/lib/cruce-estado-cuenta";
 
-const TOLERANCIA_MONTO = 2;
-
-const TOLERANCIA_DIAS = 1;
-
-type EstadoLinea =
+/**
+ * - `ya_registrada`: coincide en fecha e importe con un gasto cargado.
+ * - `posible_duplicado`: no coincide del todo, pero hay un gasto muy parecido
+ *   (`gastoParecido`); el usuario dice si es ese o una compra aparte.
+ * - `cuota_compra`: es la cuota de una compra registrada en cuotas.
+ * - `directo` / `faltante`: no hay nada parecido cargado; directo es un rubro
+ *   que se reconoce solo (combustible, telepeaje, suscripción, cargo del banco).
+ * - `sin_cotizacion`: en dólares, sin cotización del BCU para convertirla.
+ */
+export type EstadoLinea =
   | "directo"
   | "ya_registrada"
+  | "posible_duplicado"
   | "faltante"
   | "sin_cotizacion"
   | "cuota_compra";
+
+/** El gasto cargado con el que cruzó una línea, o al que se parece. */
+export type GastoDeLinea = {
+  id: number;
+  fecha: string;
+  total: number;
+  comercio: string;
+};
 
 /**
  * La cuota de una compra en cuotas que es una línea. Con `nueva`, la compra
@@ -93,7 +115,12 @@ export type LineaAnalizada = {
   categoriaId: number | null;
   emisorDesdeTexto: boolean;
   rubro: string | null;
+  /**
+   * El gasto que la línea ya es (`ya_registrada`) o que podría ser
+   * (`posible_duplicado`): si no se importa, queda vinculada a ese gasto.
+   */
   gastoExistenteId: number | null;
+  gastoExistente: GastoDeLinea | null;
 };
 
 export type AnalisisEstadoCuenta = {
@@ -105,11 +132,15 @@ export type AnalisisEstadoCuenta = {
     faltantes: number;
     sinCotizacion: number;
     cuotasDeCompras: number;
+    posiblesDuplicados: number;
     totalPesos: number;
   };
   desde: string | null;
   hasta: string | null;
-  gastosEnRango: number;
+  /** Los datos del encabezado del PDF; sin cierre no se puede importar. */
+  cabecera: CabeceraAnalisis;
+  /** La fecha de cierre a proponer si el PDF no la trae (`cierreSugerido`). */
+  cierreSugerido: string | null;
   /**
    * Los importes negativos del resumen (reducción de IVA, bonificaciones,
    * devoluciones), sólo como suma: no son líneas a revisar ni se importan.
@@ -131,6 +162,13 @@ export type AnalisisEstadoCuenta = {
   estadoCuentaId: number | null;
 };
 
+export type CabeceraAnalisis = {
+  banco: string | null;
+  cierre: string | null;
+  vencimiento: string | null;
+  tarjeta: string | null;
+};
+
 type DescuentosEstadoCuenta = {
   cantidad: number;
   /** En pesos, con los de USD convertidos a la cotización de su fecha. */
@@ -150,7 +188,7 @@ export type ConflictoConBandeja = {
   movimientos: string[];
 };
 
-async function totalesDeGastos(desde: string, hasta: string) {
+async function totalesDeGastos(desde: string, hasta: string): Promise<GastoACruzar[]> {
   const filas = await db
     .select({
       id: gastos.id,
@@ -176,13 +214,13 @@ async function totalesDeGastos(desde: string, hasta: string) {
   return filas.map((f) => ({
     id: f.id,
     fecha: f.fecha,
-    total: f.montoTotal ?? f.sumaLineas,
+    total: Number(f.montoTotal ?? f.sumaLineas),
     emisorId: f.emisorId,
     textos: [f.emisor, f.descripciones ?? ""],
   }));
 }
 
-type CandidatoCruce = Awaited<ReturnType<typeof totalesDeGastos>>[number];
+type CandidatoCruce = GastoACruzar;
 
 /**
  * Los gastos que ya corresponden a una línea de otro estado de cuenta: un
@@ -206,17 +244,26 @@ function gastosDeOtrosEstadosCuenta(estadoCuentaId: number | null): Set<number> 
   return new Set(filas.flatMap((f) => (f.gastoId === null ? [] : [f.gastoId])));
 }
 
-export function cabeceraDe(estadoCuentaId: number | null): {
-  cierre: string | null;
-  tarjeta: string | null;
-} {
-  if (estadoCuentaId === null) return { cierre: null, tarjeta: null };
+const SIN_CABECERA: CabeceraAnalisis = {
+  banco: null,
+  cierre: null,
+  vencimiento: null,
+  tarjeta: null,
+};
+
+export function cabeceraDe(estadoCuentaId: number | null): CabeceraAnalisis {
+  if (estadoCuentaId === null) return SIN_CABECERA;
   return (
     db
-      .select({ cierre: estadosCuenta.cierre, tarjeta: estadosCuenta.tarjeta })
+      .select({
+        banco: estadosCuenta.banco,
+        cierre: estadosCuenta.cierre,
+        vencimiento: estadosCuenta.vencimiento,
+        tarjeta: estadosCuenta.tarjeta,
+      })
       .from(estadosCuenta)
       .where(eq(estadosCuenta.id, estadoCuentaId))
-      .get() ?? { cierre: null, tarjeta: null }
+      .get() ?? SIN_CABECERA
   );
 }
 
@@ -251,11 +298,13 @@ export const ANALISIS_VACIO: AnalisisEstadoCuenta = {
     faltantes: 0,
     sinCotizacion: 0,
     cuotasDeCompras: 0,
+    posiblesDuplicados: 0,
     totalPesos: 0,
   },
   desde: null,
   hasta: null,
-  gastosEnRango: 0,
+  cabecera: SIN_CABECERA,
+  cierreSugerido: null,
   descuentos: { cantidad: 0, pesos: 0, usdSinCotizacion: 0 },
   conflictosBandeja: [],
   cuotasEsperadas: [],
@@ -289,10 +338,13 @@ export async function cotejarMovimientos(
   estadoCuentaId: number | null
 ): Promise<Omit<AnalisisEstadoCuenta, "estadoCuentaId">> {
   const cabecera = cabeceraDe(estadoCuentaId);
+  const sugerido = cabecera.cierre ? null : cierreSugerido(leidos);
   const todos = fecharCuotas(leidos, cabecera.cierre);
   const { compras: movimientos, descuentos: negativos } = separarDescuentos(todos);
   const descuentos = await sumarDescuentos(negativos);
-  if (!movimientos.length) return { ...ANALISIS_VACIO, descuentos };
+  if (!movimientos.length) {
+    return { ...ANALISIS_VACIO, descuentos, cabecera, cierreSugerido: sugerido };
+  }
 
   const fechas = movimientos.map((m) => m.fecha).sort();
   const desde = fechas[0];
@@ -309,6 +361,7 @@ export async function cotejarMovimientos(
     totalesDeGastos(fechasCruce[0], fechasCruce[fechasCruce.length - 1]),
   ]);
   const candidatos = enRango.filter((c) => !yaAtribuidos.has(c.id));
+  const candidatoPorId = new Map(candidatos.map((c) => [c.id, c]));
   const compras = comprasParaCruce();
   const deCuotas = gastosDeCuotas();
 
@@ -326,33 +379,93 @@ export async function cotejarMovimientos(
     })
   );
 
-  const usados = new Set<number>();
-  const cuotasTomadas = new Set<number>();
-
-  const lineas: LineaAnalizada[] = [];
-
+  const bases: BaseDeLinea[] = [];
   for (const [indice, mov] of movimientos.entries()) {
-    const linea = await analizarMovimiento(mov, indice, {
-      categoriaPorNombre,
-      emisorPorNombre,
-      emisorPorAlias,
-      candidatos,
-      usados,
-      compras,
-      deCuotas,
-      cuotasTomadas,
-      tarjeta: cabecera.tarjeta,
-    });
-    lineas.push(linea);
+    bases.push(
+      await baseDeLinea(mov, indice, { categoriaPorNombre, emisorPorNombre, emisorPorAlias })
+    );
   }
 
+  const usados = new Set<number>();
+  const aCruzar = (base: BaseDeLinea): LineaACruzar | null =>
+    base.montoPesos === null
+      ? null
+      : {
+          indice: base.indice,
+          fechas: base.fechaCompra ? [base.fecha, base.fechaCompra] : [base.fecha],
+          montoPesos: base.montoPesos,
+          emisorId: base.emisorId,
+          descripcion: base.descripcion,
+        };
+  const exactos = cruzarExactos(
+    bases.flatMap((b) => aCruzar(b) ?? []),
+    candidatos,
+    usados
+  );
+
+  const ctxCuotas = { candidatos, usados, compras, deCuotas, cuotasTomadas: new Set<number>(), tarjeta: cabecera.tarjeta };
+  const lineas = bases.map((base): LineaAnalizada => {
+    const cruzable = aCruzar(base);
+    if (!cruzable) {
+      return { ...base, estado: "sin_cotizacion", gastoExistenteId: null, gastoExistente: null };
+    }
+    const exacto = exactos.get(base.indice);
+    if (exacto !== undefined) {
+      return {
+        ...base,
+        estado: "ya_registrada",
+        gastoExistenteId: exacto,
+        gastoExistente: gastoDeLinea(candidatoPorId.get(exacto)!),
+      };
+    }
+
+    const cuotaCompra = base.cuota
+      ? cuotaDeCompraParaLinea(
+          { fechaCompra: base.fechaCompra ?? base.fecha, cuota: base.cuota, montoPesos: cruzable.montoPesos },
+          base.emisorId,
+          ctxCuotas
+        )
+      : null;
+    if (cuotaCompra) {
+      return {
+        ...base,
+        emisorSugerido: cuotaCompra.emisorNombre,
+        emisorId: cuotaCompra.emisorId,
+        cuotaCompra,
+        estado: "cuota_compra",
+        gastoExistenteId: null,
+        gastoExistente: null,
+      };
+    }
+
+    const parecido = gastoParecido(cruzable, candidatos, usados);
+    if (parecido) {
+      usados.add(parecido.id);
+      return {
+        ...base,
+        estado: "posible_duplicado",
+        gastoExistenteId: parecido.id,
+        gastoExistente: gastoDeLinea(parecido),
+      };
+    }
+
+    return {
+      ...base,
+      estado: base.rubro !== null ? "directo" : "faltante",
+      gastoExistenteId: null,
+      gastoExistente: null,
+    };
+  });
+
+  const contar = (estado: EstadoLinea) => lineas.filter((l) => l.estado === estado).length;
   const resumen = {
     total: lineas.length,
-    directos: lineas.filter((l) => l.estado === "directo").length,
-    yaRegistradas: lineas.filter((l) => l.estado === "ya_registrada").length,
-    faltantes: lineas.filter((l) => l.estado === "faltante").length,
-    sinCotizacion: lineas.filter((l) => l.estado === "sin_cotizacion").length,
-    cuotasDeCompras: lineas.filter((l) => l.estado === "cuota_compra").length,
+    directos: contar("directo"),
+    yaRegistradas: contar("ya_registrada"),
+    faltantes: contar("faltante"),
+    sinCotizacion: contar("sin_cotizacion"),
+    cuotasDeCompras: contar("cuota_compra"),
+    posiblesDuplicados: contar("posible_duplicado"),
     totalPesos: lineas.reduce((acc, l) => acc + (l.montoPesos ?? 0), 0),
   };
 
@@ -361,11 +474,8 @@ export async function cotejarMovimientos(
     resumen,
     desde,
     hasta,
-    gastosEnRango: candidatos.filter(
-      (c) =>
-        c.fecha >= sumarDias(desde, -TOLERANCIA_DIAS) &&
-        c.fecha <= sumarDias(hasta, TOLERANCIA_DIAS)
-    ).length,
+    cabecera,
+    cierreSugerido: sugerido,
     descuentos,
     conflictosBandeja: await conflictosConBandeja(lineas, emisorPorId),
     cuotasEsperadas: cuotasEsperadas(
@@ -383,6 +493,10 @@ export async function cotejarMovimientos(
       }))
     ),
   };
+}
+
+function gastoDeLinea(gasto: CandidatoCruce): GastoDeLinea {
+  return { id: gasto.id, fecha: gasto.fecha, total: gasto.total, comercio: gasto.textos[0] };
 }
 
 /**
@@ -437,21 +551,18 @@ async function conflictosConBandeja(
   });
 }
 
-async function analizarMovimiento(
+type BaseDeLinea = Omit<LineaAnalizada, "estado" | "gastoExistenteId" | "gastoExistente">;
+
+/** Lo que es una línea antes de cruzarla: importe en pesos, comercio y categoría sugeridos. */
+async function baseDeLinea(
   mov: MovimientoEstadoCuenta,
   indice: number,
   ctx: {
     categoriaPorNombre: Map<string, Categoria>;
     emisorPorNombre: Map<string, Emisor>;
     emisorPorAlias: Map<string, Emisor>;
-    candidatos: CandidatoCruce[];
-    usados: Set<number>;
-    compras: CompraParaCruce[];
-    deCuotas: Set<number>;
-    cuotasTomadas: Set<number>;
-    tarjeta: string | null;
   }
-): Promise<LineaAnalizada> {
+): Promise<BaseDeLinea> {
   let montoPesos: number | null = mov.monto;
   let cotizacion: number | null = null;
   if (mov.moneda === "USD") {
@@ -480,7 +591,7 @@ async function analizarMovimiento(
   const emisorId =
     porAlias?.id ?? ctx.emisorPorNombre.get(nombreEmisor.toLowerCase())?.id ?? null;
 
-  const base = {
+  return {
     indice,
     fecha: mov.fecha,
     fechaCompra: mov.fechaCompra ?? null,
@@ -498,57 +609,6 @@ async function analizarMovimiento(
     categoriaId: categoria?.id ?? null,
     rubro: directo?.rubro ?? null,
   };
-
-  if (montoPesos === null) {
-    return { ...base, estado: "sin_cotizacion", gastoExistenteId: null };
-  }
-
-  const matchea = (c: CandidatoCruce) =>
-    !ctx.usados.has(c.id) &&
-    Math.abs(Number(c.total) - montoPesos) <= TOLERANCIA_MONTO &&
-    cuotaCompatible(mov.descripcion, c.textos);
-  const fechas = mov.fechaCompra ? [mov.fecha, mov.fechaCompra] : [mov.fecha];
-
-  const match =
-    ctx.candidatos.find((c) => matchea(c) && fechas.includes(c.fecha)) ??
-    ctx.candidatos.find(
-      (c) =>
-        matchea(c) &&
-        fechas.some(
-          (f) =>
-            c.fecha >= sumarDias(f, -TOLERANCIA_DIAS) &&
-            c.fecha <= sumarDias(f, TOLERANCIA_DIAS)
-        )
-    );
-
-  if (match) {
-    ctx.usados.add(match.id);
-    return { ...base, estado: "ya_registrada", gastoExistenteId: match.id };
-  }
-
-  const cuotaCompra = base.cuota
-    ? cuotaDeCompraParaLinea(
-        { fechaCompra: mov.fechaCompra ?? mov.fecha, cuota: base.cuota, montoPesos },
-        emisorId,
-        ctx
-      )
-    : null;
-  if (cuotaCompra) {
-    return {
-      ...base,
-      emisorSugerido: cuotaCompra.emisorNombre,
-      emisorId: cuotaCompra.emisorId,
-      cuotaCompra,
-      estado: "cuota_compra",
-      gastoExistenteId: null,
-    };
-  }
-
-  if (directo) {
-    return { ...base, estado: "directo", gastoExistenteId: null };
-  }
-
-  return { ...base, estado: "faltante", gastoExistenteId: null };
 }
 
 /**

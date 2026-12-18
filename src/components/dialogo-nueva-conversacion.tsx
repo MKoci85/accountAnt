@@ -11,7 +11,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { SelectorModeloIA } from "@/components/selector-modelo-ia";
+import {
+  eleccionInicial,
+  SelectorModeloIA,
+} from "@/components/selector-modelo-ia";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
 import { crearConversacion } from "@/app/actions/chat-ia";
 import type { IADisponible } from "@/app/actions/configuracion";
@@ -30,8 +33,7 @@ export function DialogoNuevaConversacion({
   const { error, isPending, enviar } = useEnvioDialog(
     "No se pudo crear la conversación",
   );
-  const [modelo, setModelo] = useState(ia?.modelo ?? "");
-
+  const [eleccion, setEleccion] = useState(() => eleccionInicial(ia));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -39,9 +41,9 @@ export function DialogoNuevaConversacion({
         <DialogHeader>
           <DialogTitle>Nueva conversación</DialogTitle>
           <DialogDescription>
-            Queda fijado para todo el hilo: cambiar de modelo a mitad de camino
-            mezclaría comportamientos, así que se elige acá. No cambia el
-            predeterminado de Ajustes.
+            Quedan fijados para todo el hilo: cambiar de modelo a mitad de
+            camino mezclaría comportamientos, así que se eligen acá. No cambian
+            los predeterminados de Ajustes.
           </DialogDescription>
         </DialogHeader>
 
@@ -54,8 +56,8 @@ export function DialogoNuevaConversacion({
           <SelectorModeloIA
             idPrefijo="nueva-conversacion"
             ia={ia}
-            valor={modelo}
-            onCambio={setModelo}
+            valor={eleccion}
+            onCambio={setEleccion}
             deshabilitado={isPending}
           />
         )}
@@ -70,7 +72,7 @@ export function DialogoNuevaConversacion({
             disabled={isPending || ia === null}
             onClick={() =>
               enviar(async () => {
-                const id = desenvolver(await crearConversacion(modelo));
+                const id = desenvolver(await crearConversacion(eleccion));
                 onOpenChange(false);
                 onCreada(id);
               })

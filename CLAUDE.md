@@ -60,7 +60,7 @@ Breaking one of these fails silently or leaks data. The why of each is in the li
 - **The chat model reads only through the closed tool set, and the tools compute every figure** with the same rules as `/reportes`; the model only cites. A question that needs arithmetic no tool does needs a new tool. → [ia.md](docs/ia.md)
 - **Validate a comprobante with DGI before creating its emisor**, and return (don't throw) errors whose message matters. → [qr-cfe.md](docs/qr-cfe.md)
 - **Check generated migrations by hand**: drizzle-kit drops `ON DELETE` on added FK columns and doesn't model triggers. → [modelo-de-datos.md](docs/modelo-de-datos.md)
-- **Gemini is the only AI provider**; the others were removed on purpose, don't re-add them. → [ia.md](docs/ia.md)
+- **The AI providers are Gemini and OpenAI**; Anthropic, Groq and OpenRouter were removed on purpose, don't re-add them. Each speaks its own request format in `llamar()` (`ia-cliente.ts`), and tool results travel provider-neutral (`MensajeIA.resultados`). → [ia.md](docs/ia.md)
 - Don't change the palette/typography (`src/app/globals.css`) when doing data-wiring work.
 
 ## Docs

@@ -2,6 +2,44 @@
 
 Los cambios de cada versión de AccountAnt. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.1.1] - Sin publicar
+
+### Agregado
+
+- **OpenAI vuelve como proveedor de IA, junto a Gemini**, con saldo prepago y pago por uso. Por defecto usa `gpt-6-luna`, el más barato; `gpt-6.1-terra` razona mejor y cuesta unas diez veces más por consulta. Lee fotos de tickets y estados de cuenta, y en el chat usa las mismas herramientas que Gemini.
+- **Proveedor activo en Ajustes**: el que lee los tickets, los estados de cuenta y las fotos de la bandeja, y el que se propone al empezar una conversación, también por WhatsApp. Cada proveedor tiene su pestaña con su key, su modelo y sus respaldos.
+- **Al crear una conversación** (desde el asistente o desde "Analizar con IA" en `/reportes`) se elige el proveedor además del modelo. `gpt-6-luna` y `gpt-6.1-terra` aparecen sugeridos aunque no se haya actualizado el catálogo.
+- **Estado de cuenta: posibles duplicados.** Una línea que se parece mucho a un gasto cargado pero no coincide del todo (mismo comercio con unos pesos de diferencia, una propina, un par de días de corrimiento) ya no se importa sola: se muestra junto al gasto al que se parece, con lo que difiere y un enlace, y hay que elegir "Es ese gasto" (queda vinculada, no se crea nada) o "Es otra compra" antes de poder importar.
+- **Reportes: período "Mes anterior"**, del primer al último día del mes pasado, entre "Este mes" y "Últimos 3 meses".
+- **Estado de cuenta: fecha de cierre obligatoria.** Si el PDF no la trae (el impreso sin encabezado), la revisión pide ingresarla, con la fecha del último movimiento propuesta, y no deja seguir sin ella. Se valida contra los movimientos del resumen.
+
+### Cambiado
+
+- Si OpenAI corta por falta de saldo o por un límite de gasto, el error lo dice, en vez de "límite de uso alcanzado".
+- La lista de conversaciones de "Analizar con IA" muestra el proveedor de cada una.
+- El registro del asistente dice "el proveedor contó" los tokens, en vez de "Gemini contó".
+- **Pantalla de revisión del estado de cuenta rehecha.** Arriba, un resumen: banco, tarjeta, cierre, período de compras, cuántas líneas ya estaban, cuántas hay que revisar y cuántas se cargan. Reemplaza al aviso "Ya hay N gastos cargados entre…", que contaba todos los gastos del período (efectivo y otras tarjetas incluidos). Los grupos van en el orden en que hay que decidir: posibles duplicados, sin cotización, para cargar, cuotas y ya cargados (plegado). Cada línea ocupa dos renglones legibles también en el celular, ordenadas por fecha.
+- En "Ya cargados" cada línea muestra a qué gasto quedó vinculada, con enlace, para poder verificarlo.
+- La barra de abajo dice qué va a pasar ("Se cargan 12 gastos por $ …", "2 líneas quedan vinculadas…") y el botón, cuántos gastos crea. Los errores al importar aparecen ahí, junto al botón.
+- Mientras se revisa un estado de cuenta, la subida queda en un renglón ("Subir otro PDF").
+- La descripción y el monto de cada línea ya no se editan en la revisión (salvo el monto en pesos de una compra sin cotización): se editan en la revisión de cada gasto, justo después de importar.
+
+### Corregido
+
+- **Estado de cuenta: una línea podía quedarse con el gasto de otra.** El cruce tomaba, línea por línea en el orden del PDF, el primer gasto con fecha e importe parecidos, sin mirar el comercio; la línea que sí era ese gasto salía como faltante y se importaba duplicada. Ahora se cruzan todas juntas, primero las coincidencias exactas y del mismo comercio.
+- Estado de cuenta sin fecha de cierre: la cuota de una compra en cuotas se importaba con la fecha de la compra, meses atrás, en vez de la del cierre.
+- Volver a subir el mismo PDF ya no borra la fecha de cierre ingresada a mano.
+- La cuota anual de la tarjeta y su IVA se reconocen como cargos del banco, en vez de ofrecerse como un comercio nuevo (distinto cada mes) en Almacén.
+
+### Privacidad
+
+- Con OpenAI como proveedor, las fotos de tickets, los estados de cuenta (sin número de tarjeta ni datos de contacto) y lo que devuelven las herramientas del chat van a OpenAI. La app pide que no guarde las respuestas (`store: false`); OpenAI no entrena con lo que llega por la API y guarda registros de abuso hasta 30 días.
+
+### Interno
+
+- Los resultados de las herramientas del chat viajan en un formato propio (`MensajeIA.resultados`) y `llamar()` los traduce al de cada proveedor. El pedido y la lectura de la Responses API de OpenAI están en `lib/openai-responses.ts`, con tests.
+- Las reglas del cruce de líneas del estado de cuenta con gastos están en `lib/cruce-estado-cuenta.ts` (`cruzarExactos`, `gastoParecido`), con tests, igual que `cierreSugerido` y `problemaConCierre`.
+
 ## [0.1.0] - 2026-12-15
 
 ### Agregado

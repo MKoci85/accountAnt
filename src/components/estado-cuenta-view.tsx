@@ -3,15 +3,18 @@
 import { desenvolver, mensajeDe } from "@/lib/resultado";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
-import { AlertTriangle } from "lucide-react";
 import { CuotasEsperadas } from "@/components/cuotas-esperadas";
+import { CierreFaltante } from "@/components/cierre-estado-cuenta";
 import type { ComercioElegido } from "@/components/comercio-de-linea";
 import { SubidaEstadoCuenta } from "@/components/subida-estado-cuenta";
 import { AvisoBorrador, PausaPorBandeja } from "@/components/borrador-estado-cuenta";
 import {
   GRUPOS,
   GrupoDeLineas,
+  ResumenAnalisis,
   TotalesImportacion,
+  duplicadosSinDecidir,
+  lineasAImportar,
   montoFinal,
   type LineaEditable,
 } from "@/components/revision-estado-cuenta";
@@ -25,12 +28,10 @@ import {
   type BorradorEstadoCuenta,
 } from "@/app/actions/estado-cuenta";
 import type { Categoria } from "@/db/tipos";
-import { formatearFechaCorta } from "@/lib/formato";
 import { LIMITE_SUBIDA_BYTES, excedeLimite, formatearTamano } from "@/lib/subidas";
 import type {
   ConflictoConBandeja,
   AnalisisEstadoCuenta,
-  LineaAnalizada,
 } from "@/lib/cotejo-estado-cuenta-server";
 
 /** Las líneas con el mismo texto del banco son el mismo comercio. */
@@ -56,6 +57,7 @@ export function EstadoCuentaView({
   const [retomando, startRetomar] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [errorImportacion, setErrorImportacion] = useState<string | null>(null);
   const [asignaciones, setAsignaciones] = useState<Record<number, number>>({});
   const [ocultas, setOcultas] = useState<number[]>([]);
   const importadosURL = Number(useSearchParams().get("importados"));
@@ -64,6 +66,7 @@ export function EstadoCuentaView({
       ? `Listo: ${importadosURL} ${importadosURL === 1 ? "movimiento importado y revisado" : "movimientos importados y revisados"}.`
       : null,
   );
+  const [nombreArchivo, setNombreArchivo] = useState<string | null>(null);
   const [analizando, setAnalizando] = useState(false);
   const [analizadoConIA, setAnalizadoConIA] = useState(false);
   const [importando, startImportacion] = useTransition();
@@ -88,19 +91,22 @@ export function EstadoCuentaView({
     setConflictos([]);
     setAsignaciones({});
     setOcultas([]);
+    setErrorImportacion(null);
     setAnalisis(resultado);
     setLineas(
-      resultado.lineas.map((l) => ({
-        ...l,
-        incluir:
-          l.estado === "directo" ||
-          l.estado === "faltante" ||
-          l.estado === "cuota_compra",
-        descripcionEditada: l.descripcion,
-        montoEditado: l.montoPesos !== null ? String(l.montoPesos) : "",
-        comercio: { id: l.emisorId, nombre: l.emisorSugerido },
-        comercioCambiado: false,
-      })),
+      [...resultado.lineas]
+        .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.indice - b.indice)
+        .map((l) => ({
+          ...l,
+          incluir:
+            l.estado === "directo" ||
+            l.estado === "faltante" ||
+            l.estado === "cuota_compra",
+          montoEditado: l.montoPesos !== null ? String(l.montoPesos) : "",
+          comercio: { id: l.emisorId, nombre: l.emisorSugerido },
+          comercioCambiado: false,
+          decision: null,
+        })),
     );
   }
 
@@ -180,6 +186,7 @@ export function EstadoCuentaView({
       }
       setAviso(resultado.aviso ?? null);
       setAnalizadoConIA(resultado.conIA);
+      setNombreArchivo(file.name);
 
       if (!resultado.lineas.length) {
         setError(
@@ -204,9 +211,9 @@ export function EstadoCuentaView({
     }
   }
 
-  function marcarGrupo(estado: LineaAnalizada["estado"], incluir: boolean) {
+  function marcarGrupo(estados: string[], incluir: boolean) {
     setLineas((prev) =>
-      prev.map((l) => (l.estado === estado ? { ...l, incluir } : l)),
+      prev.map((l) => (estados.includes(l.estado) ? { ...l, incluir } : l)),
     );
   }
 
@@ -216,9 +223,7 @@ export function EstadoCuentaView({
     );
   }
 
-  const seleccionadas = lineas.filter(
-    (l) => l.incluir && montoFinal(l) !== null,
-  );
+  const seleccionadas = lineasAImportar(lineas);
 
   const cuotaAsignadaDe = new Map(
     Object.entries(asignaciones).map(([cuotaId, indice]) => [
@@ -249,13 +254,17 @@ export function EstadoCuentaView({
   }
 
   function handleImportar() {
-    setError(null);
+    setErrorImportacion(null);
+    if (duplicadosSinDecidir(lineas).length) {
+      setErrorImportacion("Antes de importar, decidí qué es cada posible duplicado.");
+      return;
+    }
     startImportacion(async () => {
       try {
         const seleccion = seleccionadas.map((l) => ({
           indice: l.indice,
           fecha: l.fecha,
-          descripcion: l.descripcionEditada.trim() || l.descripcion,
+          descripcion: l.descripcion,
           montoPesos: montoFinal(l)!,
           emisorId: l.comercio.id,
           emisorNombre: l.comercio.nombre,
@@ -294,7 +303,7 @@ export function EstadoCuentaView({
           }`,
         );
       } catch (err) {
-        setError(mensajeDe(err, "No se pudo importar"));
+        setErrorImportacion(mensajeDe(err, "No se pudo importar"));
       }
     });
   }
@@ -304,6 +313,7 @@ export function EstadoCuentaView({
     setLineas([]);
     setError(null);
     setResultado(null);
+    setAviso(null);
   }
 
   const accionesBorrador = {
@@ -312,9 +322,15 @@ export function EstadoCuentaView({
     onDescartar: handleDescartarBorrador,
   };
 
+  const faltaCierre =
+    analisis !== null &&
+    analisis.estadoCuentaId !== null &&
+    analisis.cabecera.cierre === null;
+
   return (
     <div className="flex flex-col gap-5">
       <SubidaEstadoCuenta
+        compacta={analisis !== null}
         hayApiKeyIA={hayApiKeyIA}
         analizando={analizando}
         onArchivo={handleArchivo}
@@ -331,20 +347,25 @@ export function EstadoCuentaView({
         <AvisoBorrador borrador={borrador} {...accionesBorrador} />
       )}
 
-      {analisis && (
+      {analisis && faltaCierre && (
+        <CierreFaltante
+          estadoCuentaId={analisis.estadoCuentaId!}
+          sugerido={analisis.cierreSugerido}
+          movimientos={analisis.lineas.length}
+          onFijado={(r) => {
+            setAnalizadoConIA(r.conIA);
+            mostrarAnalisis(r);
+          }}
+        />
+      )}
+
+      {analisis && !faltaCierre && (
         <>
-          {analisis.gastosEnRango > 0 && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3.5 py-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-              <p className="text-[12.5px] text-muted-foreground">
-                Ya hay <strong>{analisis.gastosEnRango} gastos</strong> cargados
-                entre el {formatearFechaCorta(analisis.desde!)} y el{" "}
-                {formatearFechaCorta(analisis.hasta!)}. Las líneas que matchean
-                por fecha y monto aparecen abajo como <em>ya registradas</em> y
-                vienen desmarcadas.
-              </p>
-            </div>
-          )}
+          <ResumenAnalisis
+            analisis={analisis}
+            lineas={lineas}
+            nombreArchivo={nombreArchivo}
+          />
 
           <CuotasEsperadas
             esperadas={analisis.cuotasEsperadas.filter(
@@ -362,18 +383,18 @@ export function EstadoCuentaView({
           />
 
           {GRUPOS.map((grupo) => {
-            const delGrupo = lineas.filter((l) => l.estado === grupo.estado);
+            const delGrupo = lineas.filter((l) => grupo.estados.includes(l.estado));
             if (!delGrupo.length) return null;
             return (
               <GrupoDeLineas
-                key={grupo.estado}
+                key={grupo.clave}
                 grupo={grupo}
                 lineas={delGrupo}
                 cuotaAsignadaDe={cuotaAsignadaDe}
                 categorias={categorias}
                 emisores={emisores}
                 actualizar={actualizar}
-                marcarTodas={(incluir) => marcarGrupo(grupo.estado, incluir)}
+                marcarTodas={(incluir) => marcarGrupo(grupo.estados, incluir)}
                 onElegirComercio={elegirComercio}
               />
             );
@@ -381,9 +402,8 @@ export function EstadoCuentaView({
 
           <TotalesImportacion
             lineas={lineas}
-            descuentos={analisis.descuentos}
-            puedeGuardarSinImportar={analisis.estadoCuentaId !== null}
             importando={importando}
+            error={errorImportacion}
             onCancelar={handleCancelar}
             onImportar={handleImportar}
           />

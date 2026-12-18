@@ -185,7 +185,7 @@ function Paso({ paso }: { paso: PasoRegistroChat }) {
           <span>se mandaron ~{paso.tokensEstimados.toLocaleString("es-UY")} tokens</span>
         )}
         {esModelo && (paso.tokensEntrada !== null || paso.tokensSalida !== null) && (
-          <span>Gemini contó {tokens(paso.tokensEntrada, paso.tokensSalida)}</span>
+          <span>el proveedor contó {tokens(paso.tokensEntrada, paso.tokensSalida)}</span>
         )}
         {!esModelo && paso.resultado && (
           <span>

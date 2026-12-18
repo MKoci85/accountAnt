@@ -1,8 +1,15 @@
-export type ProveedorIA = "gemini";
+export type ProveedorIA = "gemini" | "openai";
+
+export type FormatoIA = "gemini" | "openai-responses";
 
 type ModeloGemini = {
   name?: unknown;
   supportedGenerationMethods?: unknown;
+};
+
+type ModeloOpenAI = {
+  id?: unknown;
+  shutdown_date?: unknown;
 };
 
 function filasDe<T>(json: unknown, campo: string): T[] | null {
@@ -38,6 +45,27 @@ export function modelosDeGemini(json: unknown): string[] | null {
       ),
   ).filter(
     (id) => id.startsWith("gemini-") && !GEMINI_NO_CONVERSACIONAL.test(id),
+  );
+}
+
+const OPENAI_NO_CONVERSACIONAL =
+  /audio|realtime|tts|transcribe|image|search|instruct|codex|computer|diarize|embedding|moderation/;
+
+/**
+ * Modelos de OpenAI que sirven para leer texto e imágenes, del listado de la
+ * API. Los que ya tienen fecha de retiro no se sugieren.
+ * @param json respuesta de `/v1/models`.
+ * @returns ids de los modelos `gpt-`, o `null` si el formato no es el esperado.
+ */
+export function modelosDeOpenAI(json: unknown): string[] | null {
+  const filas = filasDe<ModeloOpenAI>(json, "data");
+  if (!filas) return null;
+  return soloIds(
+    filas
+      .filter((m) => m?.shutdown_date === null || m?.shutdown_date === undefined)
+      .map((m) => m?.id),
+  ).filter(
+    (id) => id.startsWith("gpt-") && !OPENAI_NO_CONVERSACIONAL.test(id),
   );
 }
 
@@ -101,8 +129,8 @@ export function candidatosDeRespaldo(
 
 /**
  * Si el fallo es del modelo y no del pedido: saturado o caído (5xx), retirado
- * (404) o sin cuota (429). Gemini define las cuotas por modelo, así que otro
- * modelo puede tener cuota cuando el principal agotó la suya.
+ * (404) o sin cuota (429). Gemini y OpenAI definen las cuotas por modelo, así
+ * que otro modelo puede tener cuota cuando el principal agotó la suya.
  * @param status código HTTP del proveedor; `undefined` si no llegó a responder.
  * @returns si vale la pena repetir el pedido con otro modelo.
  */
@@ -112,9 +140,16 @@ export function convieneOtroModelo(status: number | undefined): boolean {
   );
 }
 
+/**
+ * @property formato cómo se arma el pedido: `gemini` le agrega
+ *   `/modelo:generateContent` a `baseUrl`; `openai-responses` usa `baseUrl` tal cual.
+ * @property modelosRecomendados se sugieren siempre al elegir modelo, aunque
+ *   el catálogo no se haya actualizado nunca.
+ */
 export type ConfigProveedor = {
   id: ProveedorIA;
   nombre: string;
+  formato: FormatoIA;
   modelo: string;
   baseUrl?: string;
   tpmGratuito?: number;
@@ -125,10 +160,11 @@ export type ConfigProveedor = {
   avisoChat?: string;
   avisoPrivacidad?: string;
   modelosRespaldo?: string[];
+  modelosRecomendados?: string[];
   catalogo?: {
     url: string;
     urlListado: string;
-    headerApiKey: string;
+    encabezados: (apiKey: string) => Record<string, string>;
     modelos: (json: unknown) => string[] | null;
   };
   urlKeys?: string;
@@ -138,6 +174,7 @@ export const PROVEEDORES: ConfigProveedor[] = [
   {
     id: "gemini",
     nombre: "Google (Gemini)",
+    formato: "gemini",
     modelo: "gemini-3.6-flash",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
     rpmGratuito: 10,
@@ -149,7 +186,7 @@ export const PROVEEDORES: ConfigProveedor[] = [
     catalogo: {
       url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
       urlListado: "https://ai.google.dev/gemini-api/docs/models",
-      headerApiKey: "x-goog-api-key",
+      encabezados: (apiKey) => ({ "x-goog-api-key": apiKey }),
       modelos: modelosDeGemini,
     },
     avisoPrivacidad:
@@ -158,10 +195,32 @@ export const PROVEEDORES: ConfigProveedor[] = [
       "Free tier: 250 mensajes por día. El contenido puede usarse para entrenar (ver aviso de privacidad).",
     urlKeys: "https://aistudio.google.com/apikey",
   },
+  {
+    id: "openai",
+    nombre: "OpenAI",
+    formato: "openai-responses",
+    modelo: "gpt-6-luna",
+    baseUrl: "https://api.openai.com/v1/responses",
+    maxTokensChat: 8192,
+    nivelRazonamiento: "low",
+    modelosRespaldo: ["gpt-5.6-luna"],
+    modelosRecomendados: ["gpt-6-luna", "gpt-6.1-terra"],
+    catalogo: {
+      url: "https://api.openai.com/v1/models",
+      urlListado: "https://developers.openai.com/api/docs/models",
+      encabezados: (apiKey) => ({ authorization: `Bearer ${apiKey}` }),
+      modelos: modelosDeOpenAI,
+    },
+    avisoPrivacidad:
+      "OpenAI no usa lo que se manda por la API para entrenar sus modelos; guarda registros de abuso hasta 30 días. La app pide no guardar las respuestas (store: false).",
+    avisoChat:
+      "Se paga por uso con saldo prepago. gpt-6-luna es el más barato; gpt-6.1-terra razona mejor y cuesta unas diez veces más por consulta.",
+    urlKeys: "https://platform.openai.com/api-keys",
+  },
 ];
 
-/** El proveedor con el que se hacen las lecturas y se crean las conversaciones. */
-export const PROVEEDOR_IA: ProveedorIA = "gemini";
+/** El proveedor activo cuando no se eligió ninguno en Ajustes. */
+export const PROVEEDOR_POR_DEFECTO: ProveedorIA = "gemini";
 
 const TOKENS_POR_IMAGEN = 2048;
 

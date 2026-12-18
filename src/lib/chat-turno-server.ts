@@ -19,9 +19,15 @@ import {
   leerApiKeyIA,
   leerModeloIA,
   leerModelosRespaldo,
+  leerProveedorIA,
   leerTpmEfectivo,
 } from "@/lib/config-server";
-import { ESPERA_REINTENTO_MS, llamar, type MensajeIA } from "@/lib/ia-cliente";
+import {
+  ESPERA_REINTENTO_MS,
+  llamar,
+  type MensajeIA,
+  type ResultadoHerramienta,
+} from "@/lib/ia-cliente";
 import { hoyISO } from "@/lib/formato";
 import { DECLARACIONES_HERRAMIENTAS } from "@/lib/chat-herramientas";
 import { ejecutarHerramienta } from "@/lib/chat-consultas-server";
@@ -39,7 +45,6 @@ import {
   esProveedorValido,
   MIN_TOKENS_RESPUESTA_CHAT,
   presupuestoRespuesta,
-  PROVEEDOR_IA,
   techoRespuestaChat,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
@@ -113,15 +118,26 @@ export async function mensajesVivos(conversacionId: number): Promise<MensajeChat
 
 /**
  * Crea una conversación nueva.
- * @param opciones `modelo`: el elegido para esta conversación; sin esto, el de
- *   Ajustes. `canal` y `numeroWhatsapp`: de dónde se conversa (por defecto, la web).
+ * @param opciones `proveedor` y `modelo`: los elegidos para esta conversación;
+ *   sin esto, el proveedor activo y su modelo de Ajustes. `canal` y
+ *   `numeroWhatsapp`: de dónde se conversa (por defecto, la web).
  * @returns El id de la conversación creada.
- * @throws Si no hay API key configurada.
+ * @throws Si el proveedor no existe o no tiene API key configurada.
  */
 export async function crearConversacion(
-  opciones: { modelo?: string; canal?: CanalChat; numeroWhatsapp?: string } = {},
+  opciones: {
+    proveedor?: string;
+    modelo?: string;
+    canal?: CanalChat;
+    numeroWhatsapp?: string;
+  } = {},
 ): Promise<number> {
-  const proveedor = PROVEEDOR_IA;
+  const pedido = opciones.proveedor?.trim();
+  if (pedido && !esProveedorValido(pedido)) {
+    throw new Error(`El proveedor "${pedido}" no existe`);
+  }
+  const proveedor: ProveedorIA =
+    pedido && esProveedorValido(pedido) ? pedido : await leerProveedorIA();
   if (!(await leerApiKeyIA(proveedor))) {
     throw new Error(
       `No hay API key configurada para ${configDe(proveedor).nombre}. Configurala en Ajustes.`,
@@ -521,20 +537,18 @@ export type ResultadoMensaje =
               : null,
         }),
       );
-      const respuestas = r.llamadas.map((l, i) => ({
-        functionResponse: {
-          ...(l.id ? { id: l.id } : {}),
-          name: l.nombre,
-          response: ejecutadas[i].respuesta,
-        },
+      const resultados: ResultadoHerramienta[] = r.llamadas.map((l, i) => ({
+        ...(l.id ? { id: l.id } : {}),
+        nombre: l.nombre,
+        respuesta: ejecutadas[i].respuesta,
       }));
       turno.push(
         { rol: "assistant", contenido: "", partes: r.partes },
-        { rol: "user", contenido: "", partes: respuestas },
+        { rol: "user", contenido: "", resultados },
       );
       tokensTurno +=
         estimarTokensMensaje(JSON.stringify(r.partes)) +
-        estimarTokensMensaje(JSON.stringify(respuestas));
+        estimarTokensMensaje(JSON.stringify(resultados));
       for (const e of ejecutadas) if (e.consulta) consultas.push(e.consulta);
     }
   };

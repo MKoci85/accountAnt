@@ -8,9 +8,11 @@ import { extraerFilasPdf, type FilaPdf } from "@/lib/pdf";
 import {
   mismoEstadoCuenta,
   parsearCabeceraEstadoCuenta,
+  problemaConCierre,
   separarDescuentos,
   type MovimientoEstadoCuenta,
 } from "@/lib/estado-cuenta";
+import { hoyISO } from "@/lib/formato";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import {
@@ -115,6 +117,46 @@ export async function analizarPdf(
 }
 
 /**
+ * Fija la fecha de cierre de un estado de cuenta cuyo PDF no la traía, y lo
+ * vuelve a cruzar: con el cierre cada cuota pasa a su fecha, y eso cambia con
+ * qué gastos puede coincidir. Uno ya importado con su cierre no se toca.
+ * @throws si la fecha no puede ser la de este estado de cuenta (`problemaConCierre`)
+ */
+export async function fijarCierre(
+  estadoCuentaId: number,
+  cierre: string
+): Promise<ResultadoAnalisisEstadoCuenta> {
+  const fila = db
+    .select({
+      cierre: estadosCuenta.cierre,
+      importadoEn: estadosCuenta.importadoEn,
+      conIA: estadosCuenta.conIA,
+      movimientosJson: estadosCuenta.movimientosJson,
+    })
+    .from(estadosCuenta)
+    .where(eq(estadosCuenta.id, estadoCuentaId))
+    .get();
+  if (!fila) {
+    throw new Error("Este estado de cuenta ya no está en el registro: volvé a subir el PDF.");
+  }
+  if (fila.cierre !== null && fila.importadoEn !== null) {
+    throw new Error("Este estado de cuenta ya se importó con su fecha de cierre.");
+  }
+  const movimientos = leerMovimientosBorrador(fila.movimientosJson);
+  const problema = problemaConCierre(movimientos, cierre, hoyISO());
+  if (problema) throw new Error(problema);
+
+  db.update(estadosCuenta)
+    .set({ cierre })
+    .where(eq(estadosCuenta.id, estadoCuentaId))
+    .run();
+  return {
+    ...(await cotejarYGuardarBorrador(movimientos, fila.conIA, estadoCuentaId)),
+    conIA: fila.conIA,
+  };
+}
+
+/**
  * El estado de cuenta ya importado que es el mismo que esta lectura aunque
  * venga en otro PDF (`mismoEstadoCuenta`), o null.
  */
@@ -150,7 +192,8 @@ async function asegurarPdf(id: number, archivo: string | null, pdf: Buffer) {
 
 /**
  * Da de alta (o actualiza, si es el mismo archivo todavía sin importar) la
- * fila del registro y guarda el PDF.
+ * fila del registro y guarda el PDF. Un PDF sin fecha de cierre no borra la
+ * que el usuario ya ingresó a mano (`fijarCierre`) al subirlo de nuevo.
  * @param datos.pdf una copia del archivo tomada antes de leerlo: pdf.js
  * transfiere el ArrayBuffer que recibe y lo deja vacío
  * @returns el id de la fila
@@ -181,6 +224,7 @@ async function registrarEstadoCuenta(datos: {
     tarjeta: cabecera.tarjeta,
     movimientosJson: JSON.stringify(datos.movimientos),
   };
+  const { cierre, ...sinCierre } = valores;
   const fila = db
     .insert(estadosCuenta)
     .values({
@@ -188,7 +232,10 @@ async function registrarEstadoCuenta(datos: {
       subidoEn: new Date().toISOString(),
       ...valores,
     })
-    .onConflictDoUpdate({ target: estadosCuenta.hash, set: valores })
+    .onConflictDoUpdate({
+      target: estadosCuenta.hash,
+      set: cierre === null ? sinCierre : valores,
+    })
     .returning()
     .get();
 

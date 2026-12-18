@@ -123,11 +123,15 @@ type ResultadoImportacion = {
 };
 
 /**
- * Crea un gasto por cada línea elegida y, con `estadoCuentaId`, deja el
- * estado de cuenta en el registro con cada línea vinculada a su gasto. Sin
- * líneas elegidas sólo registra: un estado de cuenta con todo ya cargado
- * también se guarda. Una cuota que se cruzó con un gasto cargado con la fecha
- * de compra mueve ese gasto a la fecha de cierre, como se fechan las cuotas.
+ * Crea un gasto por cada línea elegida y deja el estado de cuenta en el
+ * registro con cada línea vinculada a su gasto. Sin fecha de cierre no se
+ * importa nada: de ella sale la fecha de cada cuota, y sin ella las cuotas
+ * caerían en el mes de la compra. Sin líneas elegidas sólo registra: un
+ * estado de cuenta con todo ya cargado también se guarda. Una línea que no se
+ * importa y tiene un gasto (`ya_registrada`, o un `posible_duplicado` que el
+ * usuario dijo que es ese gasto) queda vinculada a él. Una cuota que se cruzó
+ * con un gasto cargado con la fecha de compra mueve ese gasto a la fecha de
+ * cierre, como se fechan las cuotas.
  *
  * Una línea que es cuota de una compra en cuotas (cruzada acá, del lado del
  * servidor, o elegida a mano en `asignaciones`) no crea un gasto suelto: paga
@@ -141,11 +145,19 @@ export async function importarMovimientos(
 ): Promise<ResultadoImportacion> {
   const registro =
     estadoCuentaId === undefined ? null : await registroDeImportacion(estadoCuentaId);
-  if (!seleccion.length && !registro) {
-    return { importados: 0, gastoIds: [], cuotas: 0, avisos: [] };
+  if (!registro) {
+    throw new Error(
+      "Este estado de cuenta ya no está en el registro: volvé a subir el PDF."
+    );
   }
+  if (registro.cierre === null) {
+    throw new Error(
+      "Falta la fecha de cierre del estado de cuenta: ingresala antes de importar."
+    );
+  }
+  const { cierre } = registro;
 
-  const analizadas = new Map(registro?.lineas.map((l) => [l.indice, l]) ?? []);
+  const analizadas = new Map(registro.lineas.map((l) => [l.indice, l]));
   const asignadaA = new Map<number, number>();
   for (const a of asignaciones) {
     const linea = analizadas.get(a.indice);
@@ -246,10 +258,10 @@ export async function importarMovimientos(
         const importe = linea.montoPesos;
         const pago = pagarCuotaEnTx(tx, cuotaId, {
           importe,
-          fecha: registro?.cierre ?? analizada.fecha,
+          fecha: cierre,
         });
         if (compraNueva !== null) vincularCuotasImportadas(tx, compraNueva);
-        aprenderTarjeta(tx, pago.compraId, registro?.tarjeta ?? null);
+        aprenderTarjeta(tx, pago.compraId, registro.tarjeta);
         creados.set(linea.indice, pago.gastoId);
         cuotas += 1;
         if (pago.interesAjustado !== null) {
@@ -298,31 +310,29 @@ export async function importarMovimientos(
       }
     }
 
-    if (registro) {
-      for (const l of registro.lineas) {
-        if (creados.has(l.indice) || l.gastoExistenteId === null) continue;
-        if (!l.fechaCompra || !cuotaDe(l.descripcion)) continue;
-        tx.update(gastos)
-          .set({ fecha: l.fecha })
-          .where(and(eq(gastos.id, l.gastoExistenteId), eq(gastos.fecha, l.fechaCompra)))
-          .run();
-      }
-      tx.delete(movimientosEstadoCuenta)
-        .where(eq(movimientosEstadoCuenta.estadoCuentaId, registro.estadoCuentaId))
-        .run();
-      const filas = movimientosDelRegistro(registro.lineas, creados, registro.descuentos);
-      if (filas.length) {
-        tx.insert(movimientosEstadoCuenta)
-          .values(
-            filas.map((f) => ({ ...f, estadoCuentaId: registro.estadoCuentaId }))
-          )
-          .run();
-      }
-      tx.update(estadosCuenta)
-        .set({ importadoEn: new Date().toISOString() })
-        .where(eq(estadosCuenta.id, registro.estadoCuentaId))
+    for (const l of registro.lineas) {
+      if (creados.has(l.indice) || l.gastoExistenteId === null) continue;
+      if (!l.fechaCompra || !cuotaDe(l.descripcion)) continue;
+      tx.update(gastos)
+        .set({ fecha: l.fecha })
+        .where(and(eq(gastos.id, l.gastoExistenteId), eq(gastos.fecha, l.fechaCompra)))
         .run();
     }
+    tx.delete(movimientosEstadoCuenta)
+      .where(eq(movimientosEstadoCuenta.estadoCuentaId, registro.estadoCuentaId))
+      .run();
+    const filas = movimientosDelRegistro(registro.lineas, creados, registro.descuentos);
+    if (filas.length) {
+      tx.insert(movimientosEstadoCuenta)
+        .values(
+          filas.map((f) => ({ ...f, estadoCuentaId: registro.estadoCuentaId }))
+        )
+        .run();
+    }
+    tx.update(estadosCuenta)
+      .set({ importadoEn: new Date().toISOString() })
+      .where(eq(estadosCuenta.id, registro.estadoCuentaId))
+      .run();
   });
 
   db.delete(estadoCuentaBorrador).run();

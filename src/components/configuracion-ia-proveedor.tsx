@@ -271,7 +271,12 @@ export function FilaProveedor({
           />
           {estado.catalogo && (
             <datalist id={idDatalist}>
-              {modelosSugeridos.map((m) => (
+              {[
+                ...new Set([
+                  ...(config.modelosRecomendados ?? []),
+                  ...modelosSugeridos,
+                ]),
+              ].map((m) => (
                 <option key={m} value={m} />
               ))}
             </datalist>
@@ -314,8 +319,14 @@ export function FilaProveedor({
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-1">
           <label className="text-[11.5px] text-muted-foreground">
-            Endpoint — base, se le agrega{" "}
-            <span className="font-mono">/modelo:generateContent</span>
+            {config.formato === "gemini" ? (
+              <>
+                Endpoint — base, se le agrega{" "}
+                <span className="font-mono">/modelo:generateContent</span>
+              </>
+            ) : (
+              "Endpoint — completo, se usa tal cual"
+            )}
           </label>
           <Input
             value={url}

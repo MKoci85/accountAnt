@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import {
   configDe,
   esProveedorValido,
-  PROVEEDOR_IA,
+  PROVEEDORES,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
 import {
@@ -25,6 +25,7 @@ import {
   leerAjustesBandeja,
   type AjustesBandeja,
   escribirModelosRespaldo,
+  escribirProveedorIA,
   escribirRpdEfectivo,
   escribirTpmEfectivo,
   escribirUrlIA,
@@ -35,6 +36,7 @@ import {
   leerLimitadorActivo,
   leerModeloIA,
   leerModelosRespaldo,
+  leerProveedorIA,
   leerRpdEfectivo,
   leerTpmEfectivo,
   leerUrlIA,
@@ -74,8 +76,7 @@ export type EstadoProveedorIA = {
   } | null;
 };
 
-export async function obtenerEstadoIA(): Promise<EstadoProveedorIA> {
-  const proveedor = PROVEEDOR_IA;
+async function estadoDe(proveedor: ProveedorIA): Promise<EstadoProveedorIA> {
   const config = configDe(proveedor);
   const key = await leerApiKeyIA(proveedor);
   const modelo = await leerModeloIA(proveedor);
@@ -109,19 +110,61 @@ export async function obtenerEstadoIA(): Promise<EstadoProveedorIA> {
   };
 }
 
-export type IADisponible = {
+/** @returns El proveedor activo y la ficha de cada proveedor, para /ajustes. */
+export async function obtenerEstadoIA(): Promise<{
+  activo: ProveedorIA;
+  estados: EstadoProveedorIA[];
+}> {
+  return {
+    activo: await leerProveedorIA(),
+    estados: await Promise.all(PROVEEDORES.map(({ id }) => estadoDe(id))),
+  };
+}
+
+export type OpcionIA = {
+  proveedor: ProveedorIA;
+  nombre: string;
   modelo: string;
   modelosSugeridos: string[];
 };
 
 /**
- * @returns El modelo configurado y los sugeridos, o null si no hay API key.
+ * @property activo el proveedor de las lecturas y el propuesto en el chat.
+ * @property lecturas si el activo tiene API key: sin eso no se leen tickets ni estados de cuenta.
+ * @property opciones los proveedores con API key, el activo primero.
+ */
+export type IADisponible = {
+  activo: ProveedorIA;
+  lecturas: boolean;
+  opciones: OpcionIA[];
+};
+
+/**
+ * @returns Los proveedores con API key y sus modelos sugeridos, o null si ninguno tiene.
  */
 export async function obtenerIADisponible(): Promise<IADisponible | null> {
-  if (!(await leerApiKeyIA(PROVEEDOR_IA))) return null;
-  const modelo = await leerModeloIA(PROVEEDOR_IA);
-  const catalogo = (await leerCatalogoModelos(PROVEEDOR_IA))?.modelos ?? [];
-  return { modelo, modelosSugeridos: [...new Set([modelo, ...catalogo])] };
+  const activo = await leerProveedorIA();
+  const opciones: OpcionIA[] = [];
+  for (const { id, nombre, modelosRecomendados } of PROVEEDORES) {
+    if (!(await leerApiKeyIA(id))) continue;
+    const modelo = await leerModeloIA(id);
+    const catalogo = (await leerCatalogoModelos(id))?.modelos ?? [];
+    opciones.push({
+      proveedor: id,
+      nombre,
+      modelo,
+      modelosSugeridos: [
+        ...new Set([modelo, ...(modelosRecomendados ?? []), ...catalogo]),
+      ],
+    });
+  }
+  if (opciones.length === 0) return null;
+  opciones.sort((a, b) => Number(b.proveedor === activo) - Number(a.proveedor === activo));
+  return {
+    activo,
+    lecturas: opciones[0].proveedor === activo,
+    opciones,
+  };
 }
 
 export async function obtenerAjustesBandeja(): Promise<AjustesBandeja> {
@@ -169,6 +212,18 @@ export const borrarApiKeyIA = accion(async (proveedor: ProveedorIA) => {
   await borrarConfig(claveApiKey(proveedor));
   revalidatePath("/ajustes");
   revalidatePath("/estado-cuenta");
+});
+
+export const guardarProveedorActivoIA = accion(async (proveedor: ProveedorIA) => {
+  if (!esProveedorValido(proveedor)) {
+    throw new Error("Proveedor de IA desconocido");
+  }
+  await escribirProveedorIA(proveedor);
+  revalidatePath("/ajustes");
+  revalidatePath("/estado-cuenta");
+  revalidatePath("/gastos/nuevo");
+  revalidatePath("/reportes");
+  revalidatePath("/reportes/asistente");
 });
 
 export const guardarModeloIA = accion(async (proveedor: ProveedorIA, modelo: string) => {
@@ -316,7 +371,7 @@ export const actualizarModelosProveedor = accion(async (
     const r = await fetch(catalogo.url, {
       headers: {
         accept: "application/json",
-        [catalogo.headerApiKey]: apiKey,
+        ...catalogo.encabezados(apiKey),
       },
       cache: "no-store",
       signal: AbortSignal.timeout(await leerAjuste("iaTimeoutMs")),

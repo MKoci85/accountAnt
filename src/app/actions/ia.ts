@@ -59,7 +59,7 @@ export async function probarConexionIA(
     : { ok: false, mensaje: r.error };
 }
 
-const TOKENS_CONSULTA_MINIMA = 256;
+const TOKENS_CONSULTA_MINIMA = 1024;
 const MAX_CANDIDATOS_FALLIDOS = 3;
 
 async function consultaMinima(

@@ -13,7 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { SelectorModeloIA } from "@/components/selector-modelo-ia";
+import {
+  eleccionInicial,
+  SelectorModeloIA,
+} from "@/components/selector-modelo-ia";
 import { useEnvioDialog } from "@/hooks/use-envio-dialog";
 import {
   destinosParaReporte,
@@ -47,7 +50,7 @@ export function DialogoAnalizarIA({
   } | null>(null);
   const [cargando, startCarga] = useTransition();
   const [destino, setDestino] = useState<"nueva" | number>("nueva");
-  const [modelo, setModelo] = useState(ia?.modelo ?? "");
+  const [eleccion, setEleccion] = useState(() => eleccionInicial(ia));
 
   const claveFiltros = JSON.stringify(filtros);
   useEffect(() => {
@@ -66,7 +69,7 @@ export function DialogoAnalizarIA({
       const { conversacionId } = desenvolver(await prepararReporteParaChat(
         JSON.parse(claveFiltros),
         destino === "nueva"
-          ? { tipo: "nueva", modelo }
+          ? { tipo: "nueva", ...eleccion }
           : { tipo: "existente", conversacionId: destino },
       ));
       onOpenChange(false);
@@ -113,8 +116,8 @@ export function DialogoAnalizarIA({
               <SelectorModeloIA
                 idPrefijo="analizar"
                 ia={ia}
-                valor={modelo}
-                onCambio={setModelo}
+                valor={eleccion}
+                onCambio={setEleccion}
                 deshabilitado={isPending}
               />
             ))}
@@ -141,7 +144,7 @@ export function DialogoAnalizarIA({
                     <div className="truncate text-[13px]">{c.titulo}</div>
                     <div className="truncate text-[11px] text-muted-foreground">
                       {formatearFechaLarga(new Date(c.actualizadaEn))} ·{" "}
-                      {c.modelo}
+                      {c.proveedorNombre} · {c.modelo}
                     </div>
                   </button>
                 ))}

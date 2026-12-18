@@ -5,7 +5,9 @@ import { configuracion } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import {
   configDe,
+  esProveedorValido,
   parsearModelosRespaldo,
+  PROVEEDOR_POR_DEFECTO,
   respaldosSinPrincipal,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
@@ -45,6 +47,22 @@ export async function escribirConfig(clave: string, valor: string) {
 
 export async function borrarConfig(clave: string) {
   await db.delete(configuracion).where(eq(configuracion.clave, clave));
+}
+
+export const CLAVE_PROVEEDOR = "ia_proveedor";
+
+/**
+ * El proveedor con el que se hacen las lecturas (tickets, estados de cuenta)
+ * y que se propone al crear una conversación.
+ * @returns el guardado en Ajustes, o el por defecto si no hay uno válido.
+ */
+export async function leerProveedorIA(): Promise<ProveedorIA> {
+  const valor = await leerConfig(CLAVE_PROVEEDOR);
+  return esProveedorValido(valor) ? valor : PROVEEDOR_POR_DEFECTO;
+}
+
+export async function escribirProveedorIA(proveedor: ProveedorIA) {
+  await escribirConfig(CLAVE_PROVEEDOR, proveedor);
 }
 
 /**

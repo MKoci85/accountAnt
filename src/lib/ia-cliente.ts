@@ -1,23 +1,34 @@
 import {
   configDe,
+  type ConfigProveedor,
   type ProveedorIA,
 } from "@/lib/proveedores-ia";
 import { leerAjuste, leerUrlIA } from "@/lib/config-server";
+import { cuerpoOpenAI, leerRespuestaOpenAI } from "@/lib/openai-responses";
 
 export type ImagenAdjunta = { base64: string; mimeType: string };
 
 export type ParteIA = Record<string, unknown>;
 
+/** Lo que devolvió una herramienta, para mandárselo al modelo en su formato. */
+export type ResultadoHerramienta = {
+  id?: string;
+  nombre: string;
+  respuesta: Record<string, unknown>;
+};
+
 /**
- * Un turno de la conversación. `partes` son partes crudas de Gemini
- * (`functionCall`, `functionResponse`, con su `thoughtSignature`) y, si están,
- * se mandan tal cual en lugar de `contenido`.
+ * Un turno de la conversación. `partes` es el turno del modelo tal como lo
+ * devolvió su proveedor (partes de Gemini con su `thoughtSignature`, o ítems
+ * de OpenAI con su razonamiento cifrado) y se reenvía tal cual en lugar de
+ * `contenido`. `resultados` son las respuestas de las herramientas que pidió.
  */
 export type MensajeIA = {
   rol: "user" | "assistant";
   contenido: string;
   imagen?: ImagenAdjunta;
   partes?: ParteIA[];
+  resultados?: ResultadoHerramienta[];
 };
 
 export type DeclaracionHerramienta = {
@@ -108,99 +119,9 @@ async function unaLlamada(
   const timeoutMs = opciones.timeoutMs ?? (await leerAjuste("iaTimeoutMs"));
 
   try {
-    const pedir = (nivel: string | undefined) =>
-      fetch(`${url}/${modelo}:generateContent`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          ...(opciones.systemPrompt
-            ? {
-                systemInstruction: {
-                  parts: [{ text: opciones.systemPrompt }],
-                },
-              }
-            : {}),
-          ...(opciones.herramientas
-            ? {
-                tools: [
-                  { functionDeclarations: opciones.herramientas.declaraciones },
-                ],
-                toolConfig: {
-                  functionCallingConfig: {
-                    mode: opciones.herramientas.permitir ? "AUTO" : "NONE",
-                  },
-                },
-              }
-            : {}),
-          contents: opciones.mensajes.map((m) => ({
-            role: m.rol === "assistant" ? "model" : "user",
-            parts: m.partes
-              ? m.partes
-              : m.imagen
-              ? [
-                  {
-                    inline_data: {
-                      mime_type: m.imagen.mimeType,
-                      data: m.imagen.base64,
-                    },
-                  },
-                  { text: m.contenido },
-                ]
-              : [{ text: m.contenido }],
-          })),
-          generationConfig: {
-            maxOutputTokens: maxTokens,
-            ...(nivel ? { thinkingConfig: { thinkingLevel: nivel } } : {}),
-          },
-        }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-
-    let r = await pedir(config.nivelRazonamiento);
-    if (
-      !r.ok &&
-      r.status === 400 &&
-      config.nivelRazonamiento &&
-      (await mencionaRazonamiento(r.clone()))
-    ) {
-      r = await pedir(undefined);
-    }
-    if (!r.ok) return await errorDeRespuesta(r, modelo);
-    const json = await r.json();
-    const candidato = json.candidates?.[0];
-    const partes: ParteIA[] = candidato?.content?.parts ?? [];
-    const texto = partes
-      .map((p) => (typeof p.text === "string" ? p.text : ""))
-      .join("");
-    const llamadas = partes.flatMap(llamadaDe);
-    const cortado = candidato?.finishReason === "MAX_TOKENS";
-    if (!texto && llamadas.length === 0 && cortado) {
-      return {
-        ok: false,
-        error: "El modelo agotó el límite de tokens sin responder",
-        reintentable: false,
-      };
-    }
-    const uso = json.usageMetadata ?? {};
-    return {
-      ok: true,
-      texto,
-      truncado: cortado,
-      llamadas,
-      partes,
-      status: r.status,
-      ...(typeof candidato?.finishReason === "string"
-        ? { finishReason: candidato.finishReason }
-        : {}),
-      tokensEntrada: uso.promptTokenCount,
-      tokensSalida:
-        uso.candidatesTokenCount !== undefined
-          ? uso.candidatesTokenCount + (uso.thoughtsTokenCount ?? 0)
-          : undefined,
-    };
+    return config.formato === "openai-responses"
+      ? await llamarOpenAI(config, url, apiKey, modelo, opciones, maxTokens, timeoutMs)
+      : await llamarGemini(config, url, apiKey, modelo, opciones, maxTokens, timeoutMs);
   } catch (e) {
     if (e instanceof Error && e.name === "TimeoutError") {
       return {
@@ -215,6 +136,161 @@ async function unaLlamada(
       reintentable: true,
     };
   }
+}
+
+/**
+ * Pide de nuevo sin el nivel de razonamiento si el modelo lo rechaza: el
+ * modelo se edita a mano en Ajustes y no todos aceptan ese campo.
+ */
+async function pedirConRazonamiento(
+  config: ConfigProveedor,
+  pedir: (nivel: string | undefined) => Promise<Response>,
+): Promise<Response> {
+  const r = await pedir(config.nivelRazonamiento);
+  if (
+    !r.ok &&
+    r.status === 400 &&
+    config.nivelRazonamiento &&
+    (await mencionaRazonamiento(r.clone()))
+  ) {
+    return pedir(undefined);
+  }
+  return r;
+}
+
+async function llamarOpenAI(
+  config: ConfigProveedor,
+  url: string,
+  apiKey: string,
+  modelo: string,
+  opciones: OpcionesLlamada,
+  maxTokens: number,
+  timeoutMs: number,
+): Promise<RespuestaIA> {
+  const r = await pedirConRazonamiento(config, (nivel) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(cuerpoOpenAI(modelo, opciones, maxTokens, nivel)),
+      signal: AbortSignal.timeout(timeoutMs),
+    }),
+  );
+  if (!r.ok) return await errorDeRespuesta(r, modelo);
+  const leida = leerRespuestaOpenAI(await r.json());
+  if (!leida.texto && leida.llamadas.length === 0 && leida.truncado) {
+    return {
+      ok: false,
+      error: "El modelo agotó el límite de tokens sin responder",
+      reintentable: false,
+    };
+  }
+  return { ok: true, status: r.status, ...leida };
+}
+
+async function llamarGemini(
+  config: ConfigProveedor,
+  url: string,
+  apiKey: string,
+  modelo: string,
+  opciones: OpcionesLlamada,
+  maxTokens: number,
+  timeoutMs: number,
+): Promise<RespuestaIA> {
+  const r = await pedirConRazonamiento(config, (nivel) =>
+    fetch(`${url}/${modelo}:generateContent`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        ...(opciones.systemPrompt
+          ? {
+              systemInstruction: {
+                parts: [{ text: opciones.systemPrompt }],
+              },
+            }
+          : {}),
+        ...(opciones.herramientas
+          ? {
+              tools: [
+                { functionDeclarations: opciones.herramientas.declaraciones },
+              ],
+              toolConfig: {
+                functionCallingConfig: {
+                  mode: opciones.herramientas.permitir ? "AUTO" : "NONE",
+                },
+              },
+            }
+          : {}),
+        contents: opciones.mensajes.map((m) => ({
+          role: m.rol === "assistant" ? "model" : "user",
+          parts: partesGemini(m),
+        })),
+        generationConfig: {
+          maxOutputTokens: maxTokens,
+          ...(nivel ? { thinkingConfig: { thinkingLevel: nivel } } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    }),
+  );
+  if (!r.ok) return await errorDeRespuesta(r, modelo);
+  const json = await r.json();
+  const candidato = json.candidates?.[0];
+  const partes: ParteIA[] = candidato?.content?.parts ?? [];
+  const texto = partes
+    .map((p) => (typeof p.text === "string" ? p.text : ""))
+    .join("");
+  const llamadas = partes.flatMap(llamadaDe);
+  const cortado = candidato?.finishReason === "MAX_TOKENS";
+  if (!texto && llamadas.length === 0 && cortado) {
+    return {
+      ok: false,
+      error: "El modelo agotó el límite de tokens sin responder",
+      reintentable: false,
+    };
+  }
+  const uso = json.usageMetadata ?? {};
+  return {
+    ok: true,
+    texto,
+    truncado: cortado,
+    llamadas,
+    partes,
+    status: r.status,
+    ...(typeof candidato?.finishReason === "string"
+      ? { finishReason: candidato.finishReason }
+      : {}),
+    tokensEntrada: uso.promptTokenCount,
+    tokensSalida:
+      uso.candidatesTokenCount !== undefined
+        ? uso.candidatesTokenCount + (uso.thoughtsTokenCount ?? 0)
+        : undefined,
+  };
+}
+
+function partesGemini(m: MensajeIA): ParteIA[] {
+  if (m.partes) return m.partes;
+  if (m.resultados) {
+    return m.resultados.map((r) => ({
+      functionResponse: {
+        ...(r.id ? { id: r.id } : {}),
+        name: r.nombre,
+        response: r.respuesta,
+      },
+    }));
+  }
+  if (m.imagen) {
+    return [
+      { inline_data: { mime_type: m.imagen.mimeType, data: m.imagen.base64 } },
+      { text: m.contenido },
+    ];
+  }
+  return [{ text: m.contenido }];
 }
 
 function llamadaDe(parte: ParteIA): LlamadaHerramienta[] {
@@ -259,6 +335,14 @@ async function motivoDeRespuesta(
     };
   }
   if (r.status === 429) {
+    const facturacion = await codigoDeFacturacion(r.clone());
+    if (facturacion) {
+      return {
+        ok: false,
+        error: `El proveedor cortó por saldo o por un límite de gasto de la cuenta (${facturacion}). Cargá créditos o revisá el límite en su consola.`,
+        reintentable: false,
+      };
+    }
     const detalle = await detalleDeCuota(r);
     return {
       ok: false,
@@ -328,11 +412,29 @@ async function detalleDeCuota(r: Response): Promise<string | null> {
   }
 }
 
+/**
+ * El código de un 429 de OpenAI que no es por ritmo sino por plata: saldo
+ * prepago agotado o un tope de gasto. Reintentar no lo arregla.
+ */
+async function codigoDeFacturacion(r: Response): Promise<string | null> {
+  try {
+    const json = await r.json();
+    const codigo = json?.error?.code;
+    const tipo = json?.error?.type;
+    if (typeof codigo === "string" && /credit|quota|spend_limit|usage_limit/.test(codigo)) {
+      return codigo;
+    }
+    return tipo === "insufficient_quota" ? tipo : null;
+  } catch {
+    return null;
+  }
+}
+
 async function mencionaRazonamiento(r: Response): Promise<boolean> {
   try {
     const json = await r.json();
     const msg = String(json?.error?.message ?? "");
-    return /thinking/i.test(msg);
+    return /thinking|reasoning/i.test(msg);
   } catch {
     return false;
   }
