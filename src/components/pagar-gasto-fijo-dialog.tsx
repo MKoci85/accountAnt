@@ -79,7 +79,7 @@ export function PagarGastoFijoDialog({
       onGuardar={handleGuardar}
     >
       {plantilla.pagadoEsteMes && plantilla.ultimoPagoFecha && (
-        <p className="rounded-lg border border-dashed border-destructive/50 px-3 py-2 text-[12.5px] text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-amber-500/50 px-3 py-2 text-[12.5px] text-muted-foreground">
           Ya hay un pago de este gasto fijo en el mes en curso, el{" "}
           <span className="font-medium text-foreground">
             {formatearFechaLarga(plantilla.ultimoPagoFecha)}

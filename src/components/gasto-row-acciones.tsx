@@ -2,7 +2,7 @@
 
 import { desenvolver } from "@/lib/resultado";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Pencil, Trash2 } from "lucide-react";
 import { ConfirmarBorradoDialog } from "@/components/confirmar-borrado-dialog";
 import { borrarGasto } from "@/app/actions/gastos";
@@ -11,20 +11,15 @@ const claseBoton =
   "flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export function EditarGastoAccion({ gastoId }: { gastoId: number }) {
-  const router = useRouter();
   return (
-    <button
-      type="button"
+    <Link
+      href={`/gastos/${gastoId}/editar`}
       aria-label="Editar"
       title="Editar"
       className={claseBoton}
-      onClick={(e) => {
-        e.stopPropagation();
-        router.push(`/gastos/${gastoId}/editar`);
-      }}
     >
       <Pencil className="h-4 w-4" />
-    </button>
+    </Link>
   );
 }
 
@@ -32,7 +27,7 @@ export function BorrarGastoAccion({ gastoId }: { gastoId: number }) {
   const [confirmarOpen, setConfirmarOpen] = useState(false);
 
   return (
-    <div onClick={(e) => e.stopPropagation()}>
+    <>
       <button
         type="button"
         aria-label="Borrar"
@@ -52,6 +47,6 @@ export function BorrarGastoAccion({ gastoId }: { gastoId: number }) {
           desenvolver(await borrarGasto(gastoId));
         }}
       />
-    </div>
+    </>
   );
 }

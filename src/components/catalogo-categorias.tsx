@@ -77,10 +77,20 @@ export function CategoriasTab({
               </div>
             </div>
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon-sm" onClick={() => abrir(c)}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Editar ${c.nombre}`}
+                onClick={() => abrir(c)}
+              >
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
-              <Button variant="ghost" size="icon-sm" onClick={() => setBorrando(c)}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Borrar ${c.nombre}`}
+                onClick={() => setBorrando(c)}
+              >
                 <Trash2 className="h-3.5 w-3.5 text-destructive" />
               </Button>
             </div>

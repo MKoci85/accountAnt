@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { listarCategorias } from "@/app/actions/categorias";
 import {
   listarItemsCatalogo,
@@ -10,6 +11,8 @@ import { CatalogosView } from "@/components/catalogos-view";
 import { PageContainer } from "@/components/page-container";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Catálogos" };
 
 export default async function CatalogosPage({
   searchParams,

@@ -13,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { aISO, formatearMonto, formatearFechaCorta, etiquetaDia } from "@/lib/formato";
-import { GastoRow } from "@/components/gasto-row";
+import { EnlaceDeFila, FilaNavegable } from "@/components/fila-navegable";
 import { EditarGastoAccion, BorrarGastoAccion } from "@/components/gasto-row-acciones";
 import type { CampoFechaKey } from "@/lib/filtros-gastos";
 import type { GastoResumen } from "@/lib/gastos-server";
@@ -73,12 +73,14 @@ function CategoriasDelGasto({ gasto }: { gasto: GastoResumen }) {
         </span>
       ))}
       {resto > 0 && (
-        <span
-          className="text-muted-foreground"
+        <Link
+          href={`/gastos/${gasto.id}`}
+          tabIndex={-1}
+          className="relative z-10 text-muted-foreground"
           title={gasto.categorias.slice(CATEGORIAS_VISIBLES).map((c) => c.nombre).join(", ")}
         >
           +{resto}
-        </span>
+        </Link>
       )}
     </div>
   );
@@ -147,10 +149,7 @@ export function TablaGastos({
                   size="sm"
                   className="h-6 gap-1 px-2 text-xs font-normal text-muted-foreground"
                   disabled={activo && (!combinar.valido || combinar.guardando)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    combinar.onBoton();
-                  }}
+                  onClick={combinar.onBoton}
                 >
                   <Combine className="h-3 w-3" />
                   {activo ? (combinar.guardando ? "Guardando..." : "Guardar") : "Combinar"}
@@ -174,9 +173,9 @@ export function TablaGastos({
                   const cuotas = etiquetaCuotas(g);
                   const seleccionable = combinar.esSeleccionable(g);
                   return (
-                    <GastoRow key={g.id} id={g.id}>
+                    <FilaNavegable key={g.id} className="group border-border/60">
                       {activo && (
-                        <TableCell className="w-8 pl-3" onClick={(e) => e.stopPropagation()}>
+                        <TableCell className="relative z-10 w-8 pl-3">
                           <input
                             type="checkbox"
                             checked={combinar.seleccionados.includes(g.id)}
@@ -193,11 +192,11 @@ export function TablaGastos({
                         </TableCell>
                       )}
                       <TableCell className={`py-2.5 whitespace-normal ${activo ? "" : "pl-3"}`}>
-                        <div className="font-medium">{g.emisorNombre}</div>
+                        <EnlaceDeFila href={`/gastos/${g.id}`}>{g.emisorNombre}</EnlaceDeFila>
                         {cuotas && <div className="text-xs text-muted-foreground">{cuotas}</div>}
                         {nota && (
                           <div
-                            className={`text-xs ${nota.aviso ? "text-destructive" : "text-muted-foreground"}`}
+                            className={`text-xs ${nota.aviso ? "text-amber-500" : "text-muted-foreground"}`}
                           >
                             {nota.texto}
                           </div>
@@ -218,12 +217,12 @@ export function TablaGastos({
                         {formatearMonto(g.montoTotal)}
                       </TableCell>
                       <TableCell className="pr-3">
-                        <div className="flex justify-end gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <div className="relative z-10 flex justify-end gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                           <EditarGastoAccion gastoId={g.id} />
                           <BorrarGastoAccion gastoId={g.id} />
                         </div>
                       </TableCell>
-                    </GastoRow>
+                    </FilaNavegable>
                   );
                 })}
               </Fragment>
@@ -267,7 +266,7 @@ export function TablaGastos({
                       {cuotas && <div className="mt-0.5 text-xs text-muted-foreground">{cuotas}</div>}
                       {nota && (
                         <div
-                          className={`mt-0.5 text-xs ${nota.aviso ? "text-destructive" : "text-muted-foreground"}`}
+                          className={`mt-0.5 text-xs ${nota.aviso ? "text-amber-500" : "text-muted-foreground"}`}
                         >
                           {nota.texto}
                         </div>

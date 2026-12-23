@@ -30,10 +30,12 @@ export function ConfiguracionIaDialog({
   activo: activoGuardado,
   estados,
   limitador: limitadorGuardado,
+  carpetaConClaves,
 }: {
   activo: ProveedorIA;
   estados: EstadoProveedorIA[];
   limitador: boolean;
+  carpetaConClaves: string | null;
 }) {
   const [limitador, mostrarLimitador] = useOptimistic(limitadorGuardado);
   const [guardandoLimitador, startLimitador] = useTransition();
@@ -171,7 +173,7 @@ export function ConfiguracionIaDialog({
         </TabsList>
         {estados.map((estado) => (
           <TabsContent key={estado.proveedor} value={estado.proveedor}>
-            <FilaProveedor estado={estado} />
+            <FilaProveedor estado={estado} carpetaConClaves={carpetaConClaves} />
           </TabsContent>
         ))}
       </Tabs>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { listarGastos } from "@/app/actions/gastos";
@@ -10,6 +11,8 @@ import { hoyISO } from "@/lib/formato";
 import { consultaDesdeURL } from "@/lib/filtros-gastos";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Gastos" };
 
 export default async function GastosPage({ searchParams }: PageProps<"/gastos">) {
   const params = new URLSearchParams();

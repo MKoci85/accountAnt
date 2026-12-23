@@ -14,14 +14,14 @@ export function MigasRegistro({ turnoId }: { turnoId?: number }) {
       </Link>
       <span>/</span>
       {turnoId === undefined ? (
-        <span className="font-medium text-foreground">Registro</span>
+        <h1 className="font-medium text-foreground">Registro</h1>
       ) : (
         <>
           <Link href="/reportes/asistente/registro" className="hover:text-foreground">
             Registro
           </Link>
           <span>/</span>
-          <span className="font-medium text-foreground">Turno {turnoId}</span>
+          <h1 className="font-medium text-foreground">Turno {turnoId}</h1>
         </>
       )}
     </div>

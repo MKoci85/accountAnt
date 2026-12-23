@@ -8,11 +8,11 @@ export type TipoBadgeLinea =
   | "oferta";
 
 const ESTILOS: Record<TipoBadgeLinea, string> = {
-  hormiga: "bg-destructive/10 text-destructive",
-  sobreprecio: "bg-destructive/15 text-destructive/80",
+  hormiga: "bg-hormiga/10 text-hormiga",
+  sobreprecio: "bg-sobreprecio/15 text-sobreprecio",
   precioBase: "bg-primary/15 text-primary",
   pesoDesconocido: "bg-amber-500/15 text-amber-500",
-  oferta: "bg-chart-2/20 text-chart-2",
+  oferta: "bg-chart-3/15 text-chart-3",
 };
 
 const ESTILO_NECESARIO = "bg-accent text-accent-foreground";

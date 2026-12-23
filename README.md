@@ -15,7 +15,7 @@ Los gastos hormiga son difíciles de ver porque son individualmente pequeños �
 ## Funcionalidades
 
 ### Dashboard (`/`)
-Vista rápida al entrar: total gastado en el mes, cuánto de eso fue gasto hormiga (monto y %), emisores/comercios pendientes de mapear a su procesador de facturación (para poder traer el detalle automáticamente la próxima vez), y los últimos gastos cargados. Si hay comprobantes esperando en la bandeja de entrada, o gastos que se guardaron solos y todavía no se miraron, lo avisa ahí mismo. Si la app encontró algo para ordenar —ítems del catálogo que parecen el mismo producto, o gastos que podrían ser una sola compra cargada en partes— aparece además un bloque **"Para revisar"** que lleva directo a resolverlo; si no hay nada pendiente, no se muestra.
+Vista rápida al entrar: total gastado en el mes, cuánto más o menos es que a la misma altura del mes anterior, cuánto de eso fue gasto hormiga (monto y %) y cuánto va en el año, emisores/comercios pendientes de mapear a su procesador de facturación (para poder traer el detalle automáticamente la próxima vez), y los últimos gastos cargados. Si hay comprobantes esperando en la bandeja de entrada, o gastos que se guardaron solos y todavía no se miraron, lo avisa ahí mismo. Si la app encontró algo para ordenar —ítems del catálogo que parecen el mismo producto, o gastos que podrían ser una sola compra cargada en partes— aparece además un bloque **"Para revisar"** que lleva directo a resolverlo; si no hay nada pendiente, no se muestra.
 
 ### Carga de gastos (`/gastos`, `/gastos/nuevo`, `/gastos/[id]`, `/gastos/[id]/editar`)
 - **Escaneo de comprobante**: con la cámara del celular/compu o subiendo una foto ya sacada. Decodifica el QR client-side (sin subir la imagen a ningún lado), valida el comprobante contra DGI, resuelve el comercio por RUC y — si ese comercio ya tiene mapeado su procesador de facturación (Scanntech y similares) — trae automáticamente **todos los ítems del ticket con sus precios**, no solo el total. Un comprobante que DGI no confirma (o que no se puede verificar) se frena ahí, antes de crear nada, y el formulario manual sigue disponible. Si el ticket trae el link de DGI impreso como texto en vez de QR, se puede pegar a mano (aunque venga cortado en varios renglones) o subir la foto: si no se detecta un QR, la app **pregunta antes** de mandarla a la IA para leer el link, y el resultado pasa por la misma validación que un QR decodificado (avisando que conviene revisar fecha y total contra el papel).- **Foto de un ticket sin QR** (o de una nota de pedido escrita a mano): marcando "Leer con IA" en `/gastos/nuevo`, la foto se manda a un modelo (ver `/ajustes`) que interpreta comercio, fecha e ítems y completa las líneas del formulario — igual que el escaneo de QR, pero para el caso en que no hay QR que leer. Es una sola compra con varios ítems, así que llena un solo gasto (a diferencia de `/estado-cuenta`, pensado para movimientos que sí son compras independientes entre sí). La foto se puede sacar con la cámara ahí mismo o subir una ya guardada; en los dos casos se reescala y se comprime en el navegador antes de salir. El comercio se busca pero nunca se crea solo: si no hay una coincidencia exacta, queda el texto tipeado para que el usuario lo resuelva. La IA también reconoce los productos vendidos por peso (fiambre, queso, verdura) y los completa como línea por kilo, no por unidad, y si un mismo ítem aparece repetido en el ticket (dos pasadas por caja del mismo producto) se suma en una sola línea en vez de quedar duplicado.
@@ -41,7 +41,7 @@ Para cargar un comprobante sin sentarse frente al formulario: se sube la foto ah
 ### Gastos fijos (`/gastos-fijos`)
 Lo que se paga todos los meses —UTE, OSE, Antel, alquiler, mutualista, Netflix— guardado como plantilla, para que registrar el pago sea un toque y no volver a llenar el formulario entero. No es un concepto nuevo en el modelo: una plantilla es una línea de servicio guardada, y el pago que genera es **un gasto normal**, así que aparece en `/gastos`, entra en `/reportes` por su categoría y `/estado-cuenta` lo reconoce contra la línea de la tarjeta con la misma lógica de siempre.
 
-- **Tarjetas agrupadas por categoría** —que acá hace de "tipo": Servicios, Vivienda, Suscripciones, Salud— con el estado del mes a la vista: **"Pagado el 3/9"** o **"Pendiente"**, y arriba un contador de cuántos van pagados y por cuánto.
+- **Tarjetas agrupadas por categoría** —que acá hace de "tipo": Servicios, Vivienda, Suscripciones, Salud— con el estado del mes a la vista: **"Pagado el 3/9"** o **"Pendiente"**, y arriba un contador de cuántos van pagados y por cuánto. Lo pendiente va primero y es lo único con el botón "Pagar" destacado.
 - **El importe viene precargado con el del último pago.** Para el alquiler o Netflix el modal es una confirmación; para UTE o Antel, que varían, la diferencia contra el mes anterior se muestra explícita ("el último fue $637 — $603 más"), que es justamente la señal útil.
 - **Aviso de duplicado**: si ya hay un pago de esa plantilla en el mes en curso, se advierte antes de guardar (con fecha e importe del anterior) en vez de dejar dos gastos idénticos en silencio — algo fácil de hacer desde el celular con doble toque.
 - **Archivar en vez de borrar**: se da de baja Netflix y el historial sigue explicándose; las archivadas quedan en su propia sección con "Reactivar", así que archivar nunca es una trampa de una sola dirección. El borrado real también está, y avisa cuántos gastos ya registrados van a perder el vínculo con la plantilla (los gastos sobreviven, solo pierden la referencia).
@@ -52,7 +52,7 @@ Administración de **categorías** (con color asignado para los gráficos y un f
 **Ítems duplicados.** No se puede crear (ni renombrar un ítem a) uno idéntico a otro existente: la comparación ignora mayúsculas, tildes, espacios y puntuación, y lee el tamaño por lo que significa, así que "1.5L" y "1500 ml" son lo mismo. Los que están escritos distinto pero parecen el mismo producto —por nombre (tolerando errores de tipeo y abreviaturas de ticket), marca y presentación— no se bloquean, porque podrían no serlo: la app los detecta sola y muestra un botón en la pestaña de ítems. Desde ahí se elige cuál se conserva y con qué nombre; las compras de los demás pasan a ese y los otros se borran. El nombre de cada ítem borrado queda como alias, para que el próximo escaneo del mismo comercio lo siga reconociendo. Lo que no es un duplicado se marca como tal y no vuelve a ofrecerse. El campo de peso/tamaño entiende también cantidades de piezas y packs (`x12`, `12 un`, `pack 6`, `6x330ml`) y muestra cómo lo interpretó.
 
 ### Reportes (`/reportes`)
-Filtrable por período (con presets rápidos), categoría y comercio. Muestra:
+Filtrable por período (con presets rápidos), categoría y comercio. Los filtros quedan en la dirección: se conservan al abrir un gasto y volver atrás, y se puede guardar el enlace. Muestra:
 - Resumen del período y evolución mensual.
 - Gasto por categoría y por comercio.
 - **Ítems con sobreprecio**: productos que se están pagando por encima del precio más bajo históricamente registrado para ese ítem — comparado siempre contra la base completa, no solo el período filtrado, porque el precio de referencia no deja de ser válido porque el filtro lo excluya.
@@ -90,13 +90,15 @@ Configuración de la IA opcional, con dos proveedores: **Google Gemini** (tier g
 
 **Sugerencia de modelos**: el botón **"Actualizar modelos"** trae la lista al día desde el endpoint de modelos del proveedor; necesita la key guardada. Se usa para autocompletar el campo, pero sigue aceptando texto libre: la lista sugiere, nunca restringe, así que un catálogo desactualizado no puede volverse una jaula.
 
-**Modelos de respaldo**: la lectura de fotos y PDFs, si el modelo principal falla por su cuenta (5xx o modelo retirado, no por cuota ni timeout), prueba con otros, y siempre avisa cuál respondió porque un modelo más liviano puede leer peor. La cantidad de respaldos (0–5) y la lista son editables; al cambiar el modelo, la app prueba candidatos y guarda solo los que realmente responden. El chat nunca cambia de modelo en medio de una conversación.
+**Modelos de respaldo**: las lecturas de fotos y PDFs y el chat, si el modelo principal está saturado, agotó su cuota o ya no existe (no por un timeout), prueban con otros, y siempre se avisa cuál respondió porque un modelo más liviano puede leer peor. La cantidad de respaldos (0–5) y la lista son editables; al cambiar el modelo, la app prueba candidatos y guarda solo los que realmente responden. Una conversación conserva el modelo con el que se creó: el respaldo contesta sólo esa pregunta.
 
 **Limitador de cuota** (activado por defecto). Se cuentan tres ejes — **consultas por minuto**, **consultas por día** y **tokens por minuto** — y se respeta el más restrictivo. El de consultas por día es el que de verdad importa cuando se conversa (250 diarias por defecto), y por eso el asistente muestra cuántas quedan. Los límites son **editables**, porque cambian sin aviso y porque el de tokens por minuto varía **por modelo**. Desactivar el limitador saca el freno pero **el consumo se sigue contando**: apagar el freno no debería apagar el contador de cuánto queda.
 
 Las API keys nunca se exponen al cliente ni se loguean: la UI solo recibe una versión enmascarada.
 
 **Bandeja de entrada y WhatsApp**: los interruptores del guardado automático, del bloqueo por mes y de la lectura de ítems con IA cuando un comprobante llega sin detalle (este último apagado por defecto), y toda la configuración de WhatsApp (token, clave secreta, números autorizados, cuándo contestar), con el último mensaje recibido y qué pasó con él. El token y la clave secreta se muestran enmascarados, igual que las API keys.
+
+**Backup**: en qué carpeta se guarda, cada cuánto (de todos los días a una vez por mes) y si incluye las claves, con la fecha del último y el error si falló (ver [Backup y restauración](#backup-y-restauración)).
 
 ## Cómo se resuelve la lectura de comprobantes (CFE)
 
@@ -169,7 +171,8 @@ npm run build            # build de producción
 npm start                 # sirve el build de producción
 npm run serve             # build + start, en un solo comando
 npm run webhook           # proceso aparte que recibe el webhook de WhatsApp (ver más abajo)
-npm run servicio          # la app (ya compilada) y el webhook juntos: lo que ejecuta un servicio del sistema
+npm run servicio          # la app (ya compilada) y el webhook juntos, más el backup: lo que ejecuta un servicio del sistema
+npm run respaldo          # hace un backup en el momento (ver "Backup y restauración")
 npm run lint              # ESLint
 npx tsc --noEmit          # chequeo de tipos
 npm test                  # tests unitarios (Vitest)
@@ -178,6 +181,29 @@ npm run test:watch        # tests en modo watch
 npm run db:generate       # genera una migración de Drizzle a partir de cambios en el schema
 npm run db:studio         # Drizzle Studio (GUI para explorar la base)
 ```
+
+## Backup y restauración
+
+Con `npm run servicio` corriendo el backup se hace solo: al arrancar y cada una hora se fija si toca. Por defecto es **uno por día**. `npm run respaldo` lo hace en el momento y reemplaza el de hoy. Si se atrasa más de 2 días, el inicio lo avisa.
+
+En `/ajustes` → **Backup** se elige la carpeta, cada cuánto se hace y si incluye las claves, y se ve cómo salió el último. Al cambiar la carpeta o la opción de las claves se hace uno nuevo dentro de la hora.
+
+Cada backup es una carpeta `AAAA-MM-DD` con la base (`control-gastos.db`), las fotos de la bandeja (`entrantes/`) y los PDF de los estados de cuenta (`estados-cuenta/`). Se conservan los 14 más recientes y el primero de cada uno de los últimos 12 meses. Lo que haya en la carpeta con otro nombre no se toca.
+
+- **Dónde queda**: por defecto, en una carpeta de iCloud Drive, para que haya una copia fuera de la máquina. La carpeta que la contiene tiene que existir: si iCloud no está, el backup falla y lo avisa, en vez de escribir en otro lado.
+- **Las claves** (las API keys de IA y el token, la clave secreta y el token de verificación de WhatsApp) **no van, salvo que se active en Ajustes**. Se borran de la copia antes de escribirla en la carpeta. Activarlo ahorra volver a cargarlas al restaurar, pero van en texto plano: conviene dejarlo apagado si la carpeta se comparte o si hay una key de un proveedor pago. Mientras está activado, al cargar una clave en Ajustes un aviso dice en qué carpeta va a quedar. Desactivarlo no las saca de los backups ya hechos, salvo del de hoy.
+- **Lo demás va sin cifrar**: gastos, conversaciones, fotos y estados de cuenta.
+- **No copies `data/control-gastos.db` a mano** con la app abierta: los últimos cambios están en `control-gastos.db-wal` y se perderían.
+
+**Para restaurar:**
+
+1. Detener la app o el servicio.
+2. En `data/`, borrar `control-gastos.db`, `control-gastos.db-wal` y `control-gastos.db-shm` (o moverlos a otro lado, por las dudas).
+3. Copiar a `data/` el contenido de la carpeta del día elegido.
+4. Si el backup es de una versión anterior de la app, correr `npm run db:migrate`.
+5. Arrancar. Si el backup no incluía las claves, volver a cargar en `/ajustes` la API key y los datos de WhatsApp; el token de verificación se genera de nuevo, así que hay que [volver a guardarlo en Meta](#4-suscribir-el-webhook).
+
+Para mirar un backup sin restaurarlo, copiar su `control-gastos.db` a otra carpeta y arrancar la app con `DATABASE_PATH` apuntando a esa copia.
 
 ## Tests
 
@@ -203,6 +229,7 @@ El criterio para elegirlos fue **qué puede romperse en silencio**: un error de 
 | `pdf` | El agrupado de fragmentos en renglones por coordenadas, y la redacción de datos personales antes de mandar un texto a un proveedor de IA. |
 | `entrantes` | Cuándo un comprobante recibido se puede guardar solo y cuándo tiene que revisarse (una lectura con IA nunca pasa), qué cuenta como "de un mes anterior", y qué comprobantes de la bandeja chocan con un movimiento del estado de cuenta. |
 | `whatsapp` | La firma de Meta sobre el cuerpo del webhook, qué mensajes se extraen (una foto mandada como documento cuenta, un PDF no) y cuándo corresponde contestar. |
+| `respaldo` | Qué backups se borran al rotar (y que nunca sea algo que no es un backup), cuándo toca hacer uno, y qué claves de la configuración son secretos y no van en la copia salvo que se elija. |
 | `duplicados` | La lectura de presentaciones (peso, volumen, piezas y packs escritos de formas distintas), qué ítems cuentan como similares y cuáles no (variantes como "sin sal" o "zero" los separan), la igualdad exacta que bloquea el alta, y qué gastos se ofrecen para combinar. |
 
 **Lo que deliberadamente no hay** son tests de componentes, de server actions ni de la base. Necesitarían un DOM o un archivo SQLite levantado, y para una app de un solo usuario el costo de mantenerlos no se justifica; la verificación de esas capas sigue siendo `npm run dev` y usar el flujo.
@@ -357,6 +384,7 @@ Todo el procesamiento por defecto (decodificación de QR, lectura del PDF del es
 - **La bandeja de entrada** (`/bandeja`, y las fotos que llegan por WhatsApp): es el único lugar donde la foto se manda a la IA sin un botón de por medio — cuando no tiene QR legible, o cuando lo tiene pero el comprobante llegó sin ítems y se activó esa lectura en `/ajustes`. Va al proveedor activo, tal cual se ve.
 - **WhatsApp**, si se activa: la foto pasa por Meta antes de llegar, como cualquier mensaje de WhatsApp, y las respuestas (a lo sumo una por foto) también. Con las consultas prendidas, las preguntas y las respuestas del asistente también pasan por Meta y quedan en el historial de WhatsApp del teléfono: llevan montos, comercios, ítems y categorías, nunca datos de tarjetas.
 - **El asistente de reportes** (`/reportes/asistente`): cada mensaje viaja al proveedor de esa conversación junto con lo que devuelvan las herramientas que consulte el modelo para responderlo — precios, montos, comercios e ítems de las compras —, y si se adjunta el reporte, va además el JSON completo del período filtrado. Es la salida de datos más sustancial de la app: con una key configurada, cualquier pregunta al asistente manda a la IA los datos de gastos que hagan falta para contestarla. Conviene tener presente qué proveedor está en uso: los que entrenan con el contenido enviado lo avisan en `/ajustes`.
+- **El backup** va por defecto a una carpeta sincronizada con iCloud: gastos, conversaciones, fotos de la bandeja y estados de cuenta, sin cifrar. Las API keys y las credenciales de WhatsApp sólo van si se activa. Para que no salga de la máquina, elegir una carpeta local en `/ajustes`.
 
 Vale la pena remarcar que **el proveedor de IA es un tercero**, y lo que se le manda sale del dispositivo. Sin key configurada, ninguna de las salidas hacia un proveedor de IA existe: la bandeja sigue leyendo los QR y deja lo demás para completar a mano.
 

@@ -1,22 +1,12 @@
 import type { Metadata } from "next";
-import { Manrope, Geist_Mono } from "next/font/google";
 import { Nav } from "@/components/nav";
 import { AvisoBandeja } from "@/components/aviso-bandeja";
 import { obtenerResumenBandeja } from "@/app/actions/entrantes";
+import { CLASES_HTML } from "./fuentes";
 import "./globals.css";
 
-const manrope = Manrope({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "AccountAnt",
+  title: { template: "%s · AccountAnt", default: "AccountAnt" },
   description: "Seguimiento personal de gastos hormiga",
 };
 
@@ -30,10 +20,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const bandeja = await obtenerResumenBandeja();
 
   return (
-    <html
-      lang="es"
-      className={`${manrope.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="es" className={CLASES_HTML}>
       <body className="min-h-full">
         <div className="flex min-h-screen">
           <Nav bandeja={bandeja.total} />

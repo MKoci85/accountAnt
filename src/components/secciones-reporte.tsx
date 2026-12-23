@@ -1,8 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { EnlaceDeFila, FilaNavegable } from "@/components/fila-navegable";
 import { StatCard } from "@/components/stat-card";
 import {
   Table,
@@ -50,21 +50,6 @@ function enlaceAGastos(
   return `/gastos?${params.toString()}`;
 }
 
-function FilaNavegable({
-  href,
-  children,
-}: {
-  href: string;
-  children: React.ReactNode;
-}) {
-  const router = useRouter();
-  return (
-    <TableRow className="cursor-pointer" onClick={() => router.push(href)}>
-      {children}
-    </TableRow>
-  );
-}
-
 function SeccionCard({
   titulo,
   descripcion,
@@ -100,6 +85,8 @@ export function SeccionesReporte({
   filtros: FiltrosReporte;
 }) {
   const { resumen, matriz } = reporte;
+  const enlaceAItem = (i: Reporte["itemsSobreprecio"][number]) =>
+    enlaceAGastos(filtros, { item: { id: i.itemCatalogoId, nombre: i.nombre } });
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -112,13 +99,13 @@ export function SeccionesReporte({
           label="Gasto hormiga"
           value={formatearMonto(resumen.totalHormiga)}
           hint={`${resumen.porcentajeHormiga}% del total`}
-          tone="accent"
+          tone="hormiga"
         />
         <StatCard
           label="Pagado de más"
           value={formatearMonto(resumen.totalSobreprecio)}
           hint={`${resumen.porcentajeSobreprecio}% del total`}
-          tone="accent"
+          tone="sobreprecio"
         />
         <StatCard
           label="Podrías ahorrar"
@@ -142,7 +129,7 @@ export function SeccionesReporte({
                 />
                 <span className="flex-1 truncate">{c.nombre}</span>
                 {c.porcentajeHormiga !== null && c.porcentajeHormiga > 0 && (
-                  <span className="text-[11.5px] text-destructive">
+                  <span className="text-[11.5px] text-hormiga">
                     {c.porcentajeHormiga}% hormiga
                   </span>
                 )}
@@ -171,7 +158,7 @@ export function SeccionesReporte({
             <span className="flex items-center gap-1.5">
               <span
                 className="h-2.5 w-2.5 rounded-sm"
-                style={{ backgroundColor: "var(--chart-2)" }}
+                style={{ backgroundColor: "var(--hormiga)" }}
               />
               Hormiga
             </span>
@@ -198,7 +185,7 @@ export function SeccionesReporte({
                   </span>
                 ) : (
                   <>
-                    <span className={empeoro ? "font-medium text-destructive" : "font-medium text-accent-foreground"}>
+                    <span className={empeoro ? "font-medium text-hormiga" : "font-medium text-accent-foreground"}>
                       {empeoro ? "+" : "−"}
                       {formatearMonto(Math.abs(ultimo.ahorroVsMesAnterior))}
                     </span>{" "}
@@ -217,7 +204,7 @@ export function SeccionesReporte({
 
       <SeccionCard
         titulo="Dónde está el ahorro más fácil"
-        descripcion="Cruce entre lo evitable (hormiga) y lo que se pagó caro. El cuadrante rojo es plata que se recupera sin resignar nada necesario."
+        descripcion="Cruce entre lo evitable (hormiga) y lo que se pagó caro. El cuadrante destacado es plata que se recupera sin resignar nada necesario."
       >
         <div className="grid grid-cols-2 gap-3">
           {[
@@ -230,13 +217,13 @@ export function SeccionesReporte({
               key={c.label}
               className={`rounded-lg px-4 py-3 ring-1 ${
                 c.destacar
-                  ? "bg-destructive/10 ring-destructive/30"
+                  ? "bg-hormiga/10 ring-hormiga/30"
                   : "bg-muted/40 ring-border"
               }`}
             >
               <div className="text-[12px] text-muted-foreground">{c.label}</div>
               <div
-                className={`mt-1 text-xl font-semibold ${c.destacar ? "text-destructive" : ""}`}
+                className={`mt-1 text-xl font-semibold ${c.destacar ? "text-hormiga" : ""}`}
               >
                 {formatearMonto(c.valor)}
               </div>
@@ -264,12 +251,9 @@ export function SeccionesReporte({
               </TableHeader>
               <TableBody>
                 {reporte.itemsSobreprecio.slice(0, MAX_FILAS_TABLA).map((i) => (
-                  <FilaNavegable
-                    key={i.itemCatalogoId}
-                    href={enlaceAGastos(filtros, { item: { id: i.itemCatalogoId, nombre: i.nombre } })}
-                  >
+                  <FilaNavegable key={i.itemCatalogoId}>
                     <TableCell>
-                      <div className="font-medium">{i.nombre}</div>
+                      <EnlaceDeFila href={enlaceAItem(i)}>{i.nombre}</EnlaceDeFila>
                       {i.marca && (
                         <div className="text-[11.5px] text-muted-foreground">{i.marca}</div>
                       )}
@@ -280,7 +264,7 @@ export function SeccionesReporte({
                     <TableCell className="text-right">
                       {formatearMonto(i.totalPagado)}
                     </TableCell>
-                    <TableCell className="text-right font-medium text-destructive">
+                    <TableCell className="text-right font-medium text-sobreprecio">
                       +{formatearMonto(i.pagadoDeMas)}
                     </TableCell>
                     <TableCell>
@@ -320,11 +304,12 @@ export function SeccionesReporte({
             </TableHeader>
             <TableBody>
               {reporte.comercios.slice(0, MAX_FILAS_TABLA).map((c) => (
-                <FilaNavegable
-                  key={c.emisorId}
-                  href={enlaceAGastos(filtros, { emisor: c.emisorId })}
-                >
-                  <TableCell className="font-medium">{c.nombre}</TableCell>
+                <FilaNavegable key={c.emisorId}>
+                  <TableCell>
+                    <EnlaceDeFila href={enlaceAGastos(filtros, { emisor: c.emisorId })}>
+                      {c.nombre}
+                    </EnlaceDeFila>
+                  </TableCell>
                   <TableCell className="text-right text-muted-foreground">
                     {c.visitas}
                   </TableCell>
@@ -335,7 +320,7 @@ export function SeccionesReporte({
                     {c.porcentajeHormiga > 0 ? (
                       <Badge
                         variant="secondary"
-                        className="bg-destructive/10 text-destructive"
+                        className="bg-hormiga/10 text-hormiga"
                       >
                         {c.porcentajeHormiga}%
                       </Badge>
@@ -345,7 +330,7 @@ export function SeccionesReporte({
                   </TableCell>
                   <TableCell className="text-right">
                     {c.pagadoDeMas > 0 ? (
-                      <span className="text-destructive">
+                      <span className="text-sobreprecio">
                         +{formatearMonto(c.pagadoDeMas)}
                       </span>
                     ) : (

@@ -1,7 +1,7 @@
 "use client";
 
 import { desenvolver, mensajeDe } from "@/lib/resultado";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition, type ReactNode } from "react";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +80,7 @@ export function CampoTexto({
   valor,
   porDefecto,
   ayuda,
+  avisoAlEscribir,
   permiteVacio = false,
   onGuardar,
 }: {
@@ -87,9 +88,11 @@ export function CampoTexto({
   valor: string;
   porDefecto: string;
   ayuda?: string;
+  avisoAlEscribir?: ReactNode;
   permiteVacio?: boolean;
   onGuardar: (valor: string) => Promise<void>;
 }) {
+  const id = useId();
   const [texto, setTexto] = useState(valor);
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(
     null,
@@ -124,9 +127,12 @@ export function CampoTexto({
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border/60 px-3.5 py-3">
-      <label className="text-[12.5px] font-medium">{etiqueta}</label>
+      <label htmlFor={id} className="text-[12.5px] font-medium">
+        {etiqueta}
+      </label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
+          id={id}
           value={texto}
           spellCheck={false}
           placeholder={porDefecto}
@@ -137,6 +143,7 @@ export function CampoTexto({
           {guardando ? "Guardando..." : "Guardar"}
         </Button>
       </div>
+      {texto.trim() && avisoAlEscribir}
       {ayuda && (
         <p className="text-[11.5px] text-muted-foreground">{ayuda}</p>
       )}

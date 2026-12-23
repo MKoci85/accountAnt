@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import type { EstadoProveedorIA } from "@/app/actions/configuracion";
 
@@ -21,6 +22,7 @@ export function LimitesProveedor({
   rpd: string;
   onRpd: (valor: string) => void;
 }) {
+  const id = useId();
   if (
     estado.tpmPorDefecto === null &&
     estado.rpdPorDefecto === null &&
@@ -32,10 +34,14 @@ export function LimitesProveedor({
     <div className="grid items-start gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
       {estado.tpmPorDefecto !== null && (
         <div className="flex flex-col gap-1">
-          <label className="text-[11.5px] text-muted-foreground">
+          <label
+            htmlFor={`${id}-tpm`}
+            className="text-[11.5px] text-muted-foreground"
+          >
             Tokens por minuto
           </label>
           <Input
+            id={`${id}-tpm`}
             type="number"
             inputMode="numeric"
             min={1}
@@ -54,10 +60,14 @@ export function LimitesProveedor({
       )}
       {estado.rpdPorDefecto !== null && (
         <div className="flex flex-col gap-1">
-          <label className="text-[11.5px] text-muted-foreground">
+          <label
+            htmlFor={`${id}-rpd`}
+            className="text-[11.5px] text-muted-foreground"
+          >
             Consultas por día
           </label>
           <Input
+            id={`${id}-rpd`}
             type="number"
             inputMode="numeric"
             min={1}
@@ -73,9 +83,9 @@ export function LimitesProveedor({
       )}
       {estado.rpmPorDefecto !== null && (
         <div className="flex flex-col gap-1">
-          <label className="text-[11.5px] text-muted-foreground">
+          <span className="text-[11.5px] text-muted-foreground">
             Consultas por minuto
-          </label>
+          </span>
           <div className="flex h-9 items-center rounded-md border border-border/60 bg-muted/30 px-3 text-[13px] tabular-nums text-muted-foreground">
             {estado.rpmPorDefecto}
           </div>

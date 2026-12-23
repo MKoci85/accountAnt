@@ -323,6 +323,8 @@ export async function obtenerResumenDashboard() {
     totalMes: mes.total,
     cantidadGastosMes: mes.cantidad,
     totalHormiga: mes.hormiga,
+    comparacion: mes.comparacion,
+    hormigaDelAnio: mes.hormigaDelAnio,
     porcentajeHormiga: mes.total > 0 ? Math.round((mes.hormiga / mes.total) * 100) : 0,
     emisoresPendientes: emisoresPendientes.length,
     gastosSinRevisar: dominio.contarGastosSinRevisar(),

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { listarCategorias } from "@/app/actions/categorias";
 import { listarEmisores } from "@/app/actions/emisores";
 import { obtenerIADisponible } from "@/app/actions/configuracion";
@@ -10,6 +11,8 @@ import { PageContainer } from "@/components/page-container";
 import { RegistroEstadosCuenta } from "@/components/registro-estados-cuenta";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Estado de cuenta" };
 
 export default async function EstadosCuentaPage() {
   const [categorias, emisores, ia, borrador, estados] = await Promise.all([

@@ -116,11 +116,16 @@ export function ComerciosTab({
             </div>
             <div className="flex items-center gap-2">
               {e.ruc && !e.proveedorCfeId && (
-                <Badge variant="secondary" className="bg-destructive/10 text-destructive">
+                <Badge variant="secondary" className="bg-amber-500/15 text-amber-500">
                   Sin proveedor
                 </Badge>
               )}
-              <Button variant="ghost" size="icon-sm" onClick={() => abrir(e)}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Editar ${e.nombre}`}
+                onClick={() => abrir(e)}
+              >
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
               {!e.esGenerico && (
@@ -137,7 +142,12 @@ export function ComerciosTab({
                   <Merge className="h-3.5 w-3.5" />
                 </Button>
               )}
-              <Button variant="ghost" size="icon-sm" onClick={() => setBorrando(e)}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Borrar ${e.nombre}`}
+                onClick={() => setBorrando(e)}
+              >
                 <Trash2 className="h-3.5 w-3.5 text-destructive" />
               </Button>
             </div>

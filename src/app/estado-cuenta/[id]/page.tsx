@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -22,6 +23,8 @@ import {
 import { cuotasRestantes } from "@/lib/estado-cuenta";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Estado de cuenta" };
 
 const ETIQUETA_TIPO: Record<MovimientoDelRegistro["tipo"], string> = {
   importado: "Importado",

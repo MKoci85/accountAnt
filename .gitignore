@@ -44,6 +44,8 @@ next-env.d.ts
 /data/*.db
 /data/*.db-shm
 /data/*.db-wal
+/data/.respaldo-*/
+/data/ultimo-respaldo.json*
 
 # scratch files del MCP de Playwright (logs/snapshots de sesiones de prueba)
 /.playwright-mcp/
@@ -57,7 +59,8 @@ next-env.d.ts
 .claude/
 services
 
-# instalador Windows
-/installer/
 /data/entrantes/
 /data/estados-cuenta/
+
+# notas personales de ideas a futuro
+/futuro/

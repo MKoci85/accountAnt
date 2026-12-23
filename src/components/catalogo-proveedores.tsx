@@ -81,10 +81,20 @@ export function ProveedoresTab({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon-sm" onClick={() => abrir(p)}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Editar ${p.nombre}`}
+                  onClick={() => abrir(p)}
+                >
                   <Pencil className="h-3.5 w-3.5" />
                 </Button>
-                <Button variant="ghost" size="icon-sm" onClick={() => setBorrando(p)}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Borrar ${p.nombre}`}
+                  onClick={() => setBorrando(p)}
+                >
                   <Trash2 className="h-3.5 w-3.5 text-destructive" />
                 </Button>
               </div>

@@ -14,12 +14,13 @@ import {
 import type { Reporte } from "@/app/actions/reportes";
 import { formatearMonto } from "@/lib/formato";
 
-const COLORES_FALLBACK = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
+const COLORES_SIN_ASIGNAR = [
+  "#79b4bd",
+  "#8fae87",
+  "#a180ab",
+  "#7f97c9",
+  "#b58a6a",
+  "#6ba587",
 ];
 
 export const MAX_CATEGORIAS_VISIBLES = 6;
@@ -33,19 +34,26 @@ export type CategoriaVisible = {
   porcentajeHormiga: number | null;
 };
 
+/**
+ * Las categorías que se dibujan, con las demás juntas en "Otras". A una sin
+ * color propio le toca uno que no use otra de las que se ven; el ocre no está
+ * entre ellos porque es el de lo hormiga.
+ */
 export function categoriasVisibles(
   categorias: Reporte["categorias"],
 ): CategoriaVisible[] {
-  const visibles = categorias
-    .slice(0, MAX_CATEGORIAS_VISIBLES)
-    .map((c, i) => ({
-      clave: String(c.categoriaId),
-      nombre: c.nombre,
-      total: c.total,
-      color: c.color ?? COLORES_FALLBACK[i % COLORES_FALLBACK.length],
-      porcentajeDelTotal: c.porcentajeDelTotal,
-      porcentajeHormiga: c.porcentajeHormiga,
-    }));
+  const principales = categorias.slice(0, MAX_CATEGORIAS_VISIBLES);
+  const usados = new Set(principales.map((c) => c.color?.toLowerCase()));
+  const libres = COLORES_SIN_ASIGNAR.filter((c) => !usados.has(c));
+  const sinColor = principales.filter((c) => !c.color);
+  const visibles = principales.map((c) => ({
+    clave: String(c.categoriaId),
+    nombre: c.nombre,
+    total: c.total,
+    color: c.color ?? libres[sinColor.indexOf(c)],
+    porcentajeDelTotal: c.porcentajeDelTotal,
+    porcentajeHormiga: c.porcentajeHormiga,
+  }));
 
   const resto = categorias.slice(MAX_CATEGORIAS_VISIBLES);
   if (!resto.length) return visibles;
@@ -72,6 +80,11 @@ function nombreMes(mesISO: string) {
     month: "short",
     year: "2-digit",
   });
+}
+
+function etiquetaEje(valor: number) {
+  if (valor < 1000) return String(valor);
+  return `${(valor / 1000).toLocaleString("es-UY", { maximumFractionDigits: 2 })}k`;
 }
 
 const estiloTooltip = {
@@ -144,9 +157,7 @@ export function GraficoEvolucion({
           fontSize={11.5}
           tickLine={false}
           axisLine={false}
-          tickFormatter={(v: number) =>
-            v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)
-          }
+          tickFormatter={etiquetaEje}
         />
         <Tooltip
           contentStyle={estiloTooltip}
@@ -154,7 +165,7 @@ export function GraficoEvolucion({
           formatter={(valor) => formatearMonto(Number(valor))}
         />
         <Bar dataKey="Necesario" stackId="g" fill="var(--chart-1)" radius={[0, 0, 0, 0]} />
-        <Bar dataKey="Hormiga" stackId="g" fill="var(--chart-2)" radius={[4, 4, 0, 0]} />
+        <Bar dataKey="Hormiga" stackId="g" fill="var(--hormiga)" radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -187,9 +198,7 @@ export function GraficoAhorroPotencial({
           fontSize={11.5}
           tickLine={false}
           axisLine={false}
-          tickFormatter={(v: number) =>
-            v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)
-          }
+          tickFormatter={etiquetaEje}
         />
         <Tooltip
           contentStyle={estiloTooltip}
@@ -198,7 +207,7 @@ export function GraficoAhorroPotencial({
         />
         <Bar
           dataKey="Podrías haber ahorrado"
-          fill="var(--destructive)"
+          fill="var(--hormiga)"
           radius={[4, 4, 0, 0]}
         />
       </BarChart>

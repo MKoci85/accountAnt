@@ -27,6 +27,8 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-hormiga: var(--hormiga);
+  --color-sobreprecio: var(--sobreprecio);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -63,7 +65,9 @@
   --muted-foreground: #9a9d9a;
   --accent: #1c2d30;
   --accent-foreground: #9ccdd4;
-  --destructive: #c99a6b;
+  --destructive: #e07a72;
+  --hormiga: #c99a6b;
+  --sobreprecio: #b795c1;
   --border: #2c3033;
   --input: #2c3033;
   --ring: #79b4bd;

@@ -66,9 +66,13 @@ export function Nav({ bandeja }: { bandeja: number }) {
         </div>
 
         {grupos.map((grupo) => (
-          <nav key={grupo.titulo ?? "inicio"} className="flex flex-col gap-px">
+          <nav
+            key={grupo.titulo ?? "inicio"}
+            aria-label={grupo.titulo ?? "Principal"}
+            className="flex flex-col gap-px"
+          >
             {grupo.titulo && (
-              <div className="px-2.5 pb-1.5 text-xs text-sidebar-foreground/45">
+              <div className="px-2.5 pb-1.5 text-xs text-sidebar-foreground/60">
                 {grupo.titulo}
               </div>
             )}
@@ -87,7 +91,7 @@ export function Nav({ bandeja }: { bandeja: number }) {
                   <Icon className="h-4 w-4" />
                   {label}
                   {href === "/bandeja" && bandeja > 0 && (
-                    <span className="ml-auto text-xs text-destructive">{bandeja}</span>
+                    <span className="ml-auto text-xs text-amber-500">{bandeja}</span>
                   )}
                 </Link>
               );
@@ -95,12 +99,15 @@ export function Nav({ bandeja }: { bandeja: number }) {
           </nav>
         ))}
 
-        <div className="mt-auto px-2.5 text-xs text-sidebar-foreground/40">
-          Uso local · sin sincronización
+        <div className="mt-auto px-2.5 text-xs text-sidebar-foreground/60">
+          Uso local
         </div>
       </aside>
 
-      <nav className="md:hidden fixed inset-x-0 bottom-0 z-10 flex items-center justify-around border-t border-border bg-sidebar px-2 py-2 text-sidebar-foreground">
+      <nav
+        aria-label="Menú"
+        className="md:hidden fixed inset-x-0 bottom-0 z-10 flex items-center justify-around border-t border-border bg-sidebar px-2 py-2 text-sidebar-foreground"
+      >
         {linksMobile.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -17,6 +18,8 @@ import type { PasoRegistroChat } from "@/db/tipos";
 const LARGO_VISIBLE = 400;
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Turno del asistente" };
 
 export default async function TurnoRegistroPage({
   params,
@@ -160,7 +163,7 @@ function MensajeDelHistorial({
               ({texto.length.toLocaleString("es-UY")} caracteres)
             </span>
           </summary>
-          <pre className="mt-1.5 max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 text-[10.5px] leading-relaxed">
+          <pre tabIndex={0} className="mt-1.5 max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 text-[10.5px] leading-relaxed">
             {texto}
           </pre>
         </details>
@@ -217,7 +220,7 @@ function Json({ titulo, json, abierto }: { titulo: string; json: string; abierto
       <summary className="cursor-pointer text-[11.5px] text-muted-foreground marker:text-muted-foreground">
         {titulo} ({json.length.toLocaleString("es-UY")} caracteres)
       </summary>
-      <pre className="mt-1.5 max-h-96 overflow-auto rounded-md bg-muted/40 p-2 text-[10.5px] leading-relaxed">
+      <pre tabIndex={0} className="mt-1.5 max-h-96 overflow-auto rounded-md bg-muted/40 p-2 text-[10.5px] leading-relaxed">
         {legible}
       </pre>
     </details>

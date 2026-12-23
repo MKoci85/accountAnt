@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Pencil, ScanLine, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,8 @@ import { formatearMonto, formatearFechaLarga, redondearCentavos } from "@/lib/fo
 import { cuotasRestantes } from "@/lib/estado-cuenta";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Gasto" };
 
 export default async function DetalleGastoPage({
   params,
@@ -163,9 +166,9 @@ export default async function DetalleGastoPage({
           )}
 
           {sinComprobante && (
-            <Card className="flex-row gap-2.5 border-destructive/20 bg-destructive/5 px-4.5 py-4">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-              <p className="text-[12.5px] leading-relaxed text-destructive/90">
+            <Card className="flex-row gap-2.5 border-amber-500/20 bg-amber-500/5 px-4.5 py-4">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+              <p className="text-[12.5px] leading-relaxed text-muted-foreground">
                 Este gasto se cargó sin comprobante (efectivo o sin factura).
               </p>
             </Card>

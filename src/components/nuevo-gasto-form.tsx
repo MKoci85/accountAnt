@@ -385,10 +385,14 @@ export function NuevoGastoForm({
 
       <div className="flex flex-col gap-4">
         <Card className="overflow-visible px-5 py-4.5">
-          <div className="mb-2 text-[13px] font-semibold text-muted-foreground">
+          <label
+            htmlFor="gasto-fecha"
+            className="mb-2 block text-[13px] font-semibold text-muted-foreground"
+          >
             Fecha
-          </div>
+          </label>
           <Input
+            id="gasto-fecha"
             type="date"
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}

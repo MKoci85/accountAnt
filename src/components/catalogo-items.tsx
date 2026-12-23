@@ -116,7 +116,7 @@ export function ItemsTab({
                 {[item.marca, item.tamano].filter(Boolean).join(" · ")}
               </div>
               {item.descripcion && (
-                <div className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground/80 italic">
+                <div className="mt-0.5 line-clamp-1 text-[11px] text-muted-foreground italic">
                   {item.descripcion}
                 </div>
               )}
@@ -126,6 +126,7 @@ export function ItemsTab({
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label={`Historial de precios de ${item.nombre}`}
                 title="Historial de precios"
                 onClick={() => setHistorial(item)}
               >
@@ -134,11 +135,17 @@ export function ItemsTab({
               <Button
                 variant="ghost"
                 size="icon-sm"
+                aria-label={`Editar ${item.nombre}`}
                 onClick={() => setPedido({ modo: "editar", item })}
               >
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
-              <Button variant="ghost" size="icon-sm" onClick={() => setBorrando(item)}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Borrar ${item.nombre}`}
+                onClick={() => setBorrando(item)}
+              >
                 <Trash2 className="h-3.5 w-3.5 text-destructive" />
               </Button>
             </div>

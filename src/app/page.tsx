@@ -6,6 +6,7 @@ import { BotonCargarMovil } from "@/components/boton-cargar-movil";
 import { obtenerResumenDashboard } from "@/app/actions/gastos";
 import { contarGruposItemsSimilares } from "@/app/actions/items-catalogo";
 import { obtenerResumenBandeja } from "@/app/actions/entrantes";
+import { obtenerEstadoRespaldo, respaldoAtrasado } from "@/lib/respaldo-server";
 import {
   formatearMonto,
   formatearFechaLarga,
@@ -30,11 +31,34 @@ function TotalGrande({ monto }: { monto: number }) {
   );
 }
 
+function textoComparacion({
+  hastaAnterior,
+  diferencia,
+}: {
+  hastaAnterior: string;
+  diferencia: number;
+}) {
+  const mes = nombreMes(new Date(`${hastaAnterior}T12:00:00`)).toLowerCase();
+  if (diferencia === 0) return `Igual que a esta altura de ${mes}`;
+  const sentido = diferencia < 0 ? "menos" : "más";
+  return `${formatearMonto(Math.abs(diferencia))} ${sentido} que a esta altura de ${mes}`;
+}
+
+function textoHormigaDelAnio(
+  anio: number,
+  { monto, compras }: { monto: number; compras: number }
+) {
+  if (compras === 0) return `Sin gastos hormiga en ${anio}`;
+  return `En ${anio}: ${formatearMonto(monto)} en ${compras} ${compras === 1 ? "compra hormiga" : "compras hormiga"}`;
+}
+
 export default async function Home() {
-  const [resumen, gruposItemsSimilares, bandeja] = await Promise.all([
+  const hoy = new Date();
+  const [resumen, gruposItemsSimilares, bandeja, respaldo] = await Promise.all([
     obtenerResumenDashboard(),
     contarGruposItemsSimilares(),
     obtenerResumenBandeja(),
+    obtenerEstadoRespaldo(),
   ]);
   const necesario = redondearCentavos(resumen.totalMes - resumen.totalHormiga);
   const anchoHormiga =
@@ -43,6 +67,14 @@ export default async function Home() {
       : 0;
 
   const revisiones = [
+    {
+      cantidad: respaldoAtrasado(respaldo) ? (respaldo.diasSinRespaldo ?? 1) : 0,
+      marca: respaldo.diasSinRespaldo === null ? "!" : undefined,
+      href: "/ajustes",
+      texto: respaldo.diasSinRespaldo === null ? "Sin ningún backup" : "Días sin backup",
+      detalle: respaldo.error ? "el último intento falló" : "lo hace el servicio, solo",
+      urgente: true,
+    },
     {
       cantidad: bandeja.total,
       href: "/bandeja",
@@ -93,11 +125,12 @@ export default async function Home() {
 
   return (
     <PageContainer maxWidth="6xl" gap={7}>
+      <h1 className="sr-only">Inicio</h1>
       <div>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="text-[13px] text-muted-foreground">
-              {formatearFechaLarga(new Date())}
+              {formatearFechaLarga(hoy)}
             </div>
             <TotalGrande monto={resumen.totalMes} />
             <div className="mt-1.5 text-sm text-muted-foreground">
@@ -106,6 +139,11 @@ export default async function Home() {
               {resumen.cuotasPorPagar.cuotas > 0 &&
                 ` · ${formatearMonto(resumen.cuotasPorPagar.pesos)} en cuotas por pagar`}
             </div>
+            {resumen.comparacion && (
+              <div className="mt-0.5 text-sm text-muted-foreground">
+                {textoComparacion(resumen.comparacion)}
+              </div>
+            )}
           </div>
           <Button
             size="lg"
@@ -120,12 +158,12 @@ export default async function Home() {
             <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
               <div className="h-full bg-primary" style={{ width: `${100 - anchoHormiga}%` }} />
               {anchoHormiga > 0 && (
-                <div className="h-full bg-destructive" style={{ width: `${anchoHormiga}%` }} />
+                <div className="h-full bg-hormiga" style={{ width: `${anchoHormiga}%` }} />
               )}
             </div>
             <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-destructive" />
+                <span className="h-2 w-2 rounded-full bg-hormiga" />
                 Hormiga
                 <span className="font-semibold text-foreground">
                   {formatearMonto(resumen.totalHormiga)}
@@ -137,6 +175,11 @@ export default async function Home() {
                 Necesario
                 <span className="font-semibold text-foreground">{formatearMonto(necesario)}</span>
               </span>
+              {hoy.getMonth() > 0 && (
+                <span className="sm:ml-auto">
+                  {textoHormigaDelAnio(hoy.getFullYear(), resumen.hormigaDelAnio)}
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -212,9 +255,9 @@ export default async function Home() {
                   className="group grid grid-cols-[36px_minmax(0,1fr)_16px] items-center gap-2.5 py-3"
                 >
                   <span
-                    className={`text-xl font-semibold tracking-tight ${r.urgente ? "text-destructive" : ""}`}
+                    className={`text-xl font-semibold tracking-tight ${r.urgente ? "text-amber-500" : ""}`}
                   >
-                    {r.cantidad}
+                    {r.marca ?? r.cantidad}
                   </span>
                   <div className="min-w-0">
                     <div className="text-[13.5px] font-medium group-hover:text-accent-foreground">

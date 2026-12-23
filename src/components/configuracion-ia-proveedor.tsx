@@ -1,7 +1,7 @@
 "use client";
 
 import { desenvolver, mensajeDe } from "@/lib/resultado";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -32,6 +32,7 @@ import {
   guardarCantidadRespaldosIA,
   probarConexionIA,
 } from "@/app/actions/ia";
+import { AvisoClaveEnBackup } from "@/components/aviso-clave-en-backup";
 import { EsperandoIA, BloqueoIA } from "@/components/esperando-ia";
 import { LimitesProveedor } from "@/components/limites-proveedor-ia";
 
@@ -53,9 +54,12 @@ function formatearActualizado(iso: string): string {
  */
 export function FilaProveedor({
   estado,
+  carpetaConClaves,
 }: {
   estado: EstadoProveedorIA;
+  carpetaConClaves: string | null;
 }) {
+  const id = useId();
   const config = configDe(estado.proveedor);
   const [apiKey, setApiKey] = useState("");
   const [modelo, setModelo] = useState(estado.modelo);
@@ -244,8 +248,14 @@ export function FilaProveedor({
 
       <div className="grid items-start gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <label className="text-[11.5px] text-muted-foreground">API key</label>
+          <label
+            htmlFor={`${id}-key`}
+            className="text-[11.5px] text-muted-foreground"
+          >
+            API key
+          </label>
           <Input
+            id={`${id}-key`}
             type="password"
             autoComplete="off"
             value={apiKey}
@@ -257,10 +267,17 @@ export function FilaProveedor({
             }
             className="text-[13px]"
           />
+          {apiKey.trim() && <AvisoClaveEnBackup carpeta={carpetaConClaves} />}
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-[11.5px] text-muted-foreground">Modelo</label>
+          <label
+            htmlFor={`${id}-modelo`}
+            className="text-[11.5px] text-muted-foreground"
+          >
+            Modelo
+          </label>
           <Input
+            id={`${id}-modelo`}
             value={modelo}
             onChange={(e) => setModelo(e.target.value)}
             placeholder={estado.modeloPorDefecto}
@@ -318,7 +335,10 @@ export function FilaProveedor({
           )}
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2 lg:col-span-1">
-          <label className="text-[11.5px] text-muted-foreground">
+          <label
+            htmlFor={`${id}-endpoint`}
+            className="text-[11.5px] text-muted-foreground"
+          >
             {config.formato === "gemini" ? (
               <>
                 Endpoint — base, se le agrega{" "}
@@ -329,6 +349,7 @@ export function FilaProveedor({
             )}
           </label>
           <Input
+            id={`${id}-endpoint`}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder={estado.urlPorDefecto}
@@ -344,10 +365,14 @@ export function FilaProveedor({
           )}
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-[11.5px] text-muted-foreground">
+          <label
+            htmlFor={`${id}-cantidad`}
+            className="text-[11.5px] text-muted-foreground"
+          >
             Cantidad de respaldos
           </label>
           <Input
+            id={`${id}-cantidad`}
             type="number"
             inputMode="numeric"
             min={0}
@@ -365,10 +390,14 @@ export function FilaProveedor({
           </p>
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2">
-          <label className="text-[11.5px] text-muted-foreground">
+          <label
+            htmlFor={`${id}-respaldos`}
+            className="text-[11.5px] text-muted-foreground"
+          >
             Modelos de respaldo
           </label>
           <Input
+            id={`${id}-respaldos`}
             value={respaldos}
             onChange={(e) => setRespaldos(e.target.value)}
             placeholder="Ninguno"
@@ -378,8 +407,8 @@ export function FilaProveedor({
           />
           <p className="text-[11.5px] text-muted-foreground">
             Separados por coma, en el orden en que se prueban. Las lecturas de
-            fotos y PDF saltan a ellos cuando el modelo de arriba está saturado
-            o ya no existe; el chat no.
+            fotos y PDF y el chat saltan a ellos cuando el modelo elegido está
+            saturado, agotó su cuota o ya no existe, y avisan cuál respondió.
             {respaldosPorDefecto && (
               <>
                 {" "}

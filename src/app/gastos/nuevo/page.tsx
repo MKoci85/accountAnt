@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { listarCategorias } from "@/app/actions/categorias";
 import { obtenerIADisponible } from "@/app/actions/configuracion";
@@ -14,6 +15,8 @@ import { PageContainer } from "@/components/page-container";
 import { leerAjuste } from "@/lib/config-server";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Cargar gasto" };
 
 /**
  * Con `?entrante=N` abre la revisión de un comprobante de la bandeja. Uno que
@@ -42,7 +45,7 @@ export default async function NuevoGastoPage({
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <span>Inicio</span>
         <span>/</span>
-        <span className="font-medium text-foreground">Cargar gasto</span>
+        <h1 className="font-medium text-foreground">Cargar gasto</h1>
       </div>
 
       {!entrante && bandeja.bloqueada ? (

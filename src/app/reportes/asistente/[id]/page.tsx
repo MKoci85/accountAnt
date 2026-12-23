@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
   listarConversaciones,
@@ -9,6 +10,8 @@ import { PageContainer } from "@/components/page-container";
 import { Encabezado } from "@/app/reportes/asistente/page";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Asistente" };
 
 export default async function ConversacionPage({
   params,

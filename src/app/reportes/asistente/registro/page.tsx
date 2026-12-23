@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,8 @@ import { formatearDiaHora } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Registro del asistente" };
 
 function enlace(filtros: { conversacion?: number; errores?: boolean }) {
   const params = new URLSearchParams();

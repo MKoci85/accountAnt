@@ -14,7 +14,8 @@ A personal, single-user expense tracker for use in Uruguay, built to surface "ga
 npm run dev            # start dev server (Turbopack)
 npm run dev:https       # dev server over HTTPS (needed for camera/QR scan from a phone on the LAN — see README)
 npm run build           # production build
-npm run servicio        # next start + the WhatsApp relay as two children of one process (scripts/servicio.mjs); either one dying takes the other down and exits non-zero, so a single OS service restarts both
+npm run servicio        # next start + the WhatsApp relay as two children of one process (scripts/servicio.mjs); either one dying takes the other down and exits non-zero, so a single OS service restarts both. Also launches the backup every hour, which runs only when due
+npm run respaldo         # a backup now (scripts/respaldo.mjs); folder, frequency and whether it carries the keys are set in /ajustes
 npm run lint             # ESLint (flat config, eslint-config-next)
 npm test                 # Vitest, una sola pasada (from PowerShell: from Git Bash every suite fails on the /f/... path)
 npm run test:watch       # Vitest en watch
@@ -34,7 +35,7 @@ Verification for a change is: `npm test`, `npm run lint`, `npx tsc --noEmit`, an
 Next.js 16 App Router + React 19 + TypeScript; Drizzle ORM over SQLite (`better-sqlite3`, `src/db/index.ts`); shadcn/ui copied into `src/components/ui/` (edit directly); icons from `lucide-react`. What may import what:
 
 - `src/db/`: schema (`src/db/schema/`) + `tipos.ts`, the shared domain types (type-only, so client components can import them). Don't redeclare `typeof x.$inferSelect` elsewhere.
-- `src/lib/*.ts`: pure — parsers, rules, arithmetic; testable without a DB.
+- `src/lib/*.ts`: pure — parsers, rules, arithmetic; testable without a DB. `respaldo.mjs` is one too, in plain JS because `scripts/respaldo.mjs` imports it without a build.
 - `src/lib/*-server.ts` (plus `entrantes-recepcion.ts`, `imagen-servidor.ts`, `revalidacion.ts`, and `lib/cfe/` with its `pedir-server.ts`): domain code that touches the DB, the network or the disk; each starts with `import "server-only"`.
 - `src/app/actions/*.ts`: thin — `accion(...)`, validate the input, call the domain, revalidate. **Everything a `"use server"` file exports is a browser-callable endpoint**: export only what a component, page, layout or route calls. Shared operations are same-named wrappers over `import * as dominio from "@/lib/…-server"`. The domain never revalidates.
 - `src/components/`: UI; calls actions only (`import type` from `lib/*-server.ts` is fine).
@@ -46,7 +47,7 @@ Full map of modules and actions: [docs/arquitectura.md](docs/arquitectura.md).
 
 Breaking one of these fails silently or leaks data. The why of each is in the linked doc.
 
-- **Secrets never leave the server.** AI API keys and the WhatsApp token/app secret are read in `config-server.ts` / `whatsapp-server.ts` (not `"use server"`); actions return them masked. → [ia.md](docs/ia.md), [bandeja-whatsapp.md](docs/bandeja-whatsapp.md)
+- **Secrets never leave the server.** AI API keys and the WhatsApp token/app secret are read in `config-server.ts` / `whatsapp-server.ts` (not `"use server"`); actions return them masked. The backup leaves them out unless the user turns that on in `/ajustes`: `esClaveSecreta` (`lib/respaldo.mjs`) strips them from the copy, so a new secret in `configuracion` must match it. → [ia.md](docs/ia.md), [bandeja-whatsapp.md](docs/bandeja-whatsapp.md)
 - **Every write called from the client is `export const x = accion(...)`**, opened on the client with `desenvolver(...)` inside a `try/catch` that shows the message next to the control. A production build strips thrown messages. Grep every caller when wrapping one. → [arquitectura.md](docs/arquitectura.md)
 - **Never put an action inside the arguments of an optional callback** (`f?.(await accion())` skips the call when `f` is absent).
 - **After a write the action revalidates (`lib/revalidacion.ts`) and the view reads its props**: no copying server lists into `useState`, no `router.refresh()`. Exceptions are listed in [arquitectura.md](docs/arquitectura.md).
@@ -69,7 +70,7 @@ Each design decision is written once, in one of these:
 
 | Doc | Covers |
 |---|---|
-| [arquitectura.md](docs/arquitectura.md) | Modules and actions, error handling, revalidation, uploads, `force-dynamic`, deployment |
+| [arquitectura.md](docs/arquitectura.md) | Modules and actions, error handling, revalidation, uploads, `force-dynamic`, deployment, backup |
 | [modelo-de-datos.md](docs/modelo-de-datos.md) | Every table and why it is shaped that way |
 | [gastos.md](docs/gastos.md) | `/gastos` and `/` in SQL, `/reportes`, gastos fijos, duplicated items and gastos |
 | [formulario-gasto.md](docs/formulario-gasto.md) | The gasto form: lines, price references, ofertas, weight, aliases, service lines, unidad |

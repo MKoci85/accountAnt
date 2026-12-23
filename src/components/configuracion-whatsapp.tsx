@@ -17,6 +17,7 @@ import {
 } from "@/app/actions/whatsapp";
 import type { ModoRespuesta } from "@/lib/whatsapp";
 import { SeccionColapsable } from "@/components/seccion-colapsable";
+import { AvisoClaveEnBackup } from "@/components/aviso-clave-en-backup";
 import { CampoTexto } from "@/components/configuracion-endpoints-dialog";
 
 const RUTA_WEBHOOK = "/api/whatsapp";
@@ -52,7 +53,13 @@ function Copiable({ etiqueta, valor, ayuda }: { etiqueta: string; valor: string;
  * action valen lo que diga el servidor (las tres actions revalidan /ajustes),
  * así que un error vuelve solo al valor guardado.
  */
-export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
+export function ConfiguracionWhatsapp({
+  estado,
+  carpetaConClaves,
+}: {
+  estado: EstadoWhatsapp;
+  carpetaConClaves: string | null;
+}) {
   const [activo, mostrarActivo] = useOptimistic(estado.activo);
   const [respuesta, mostrarRespuesta] = useOptimistic(estado.respuesta);
   const [consultas, mostrarConsultas] = useOptimistic(estado.consultas);
@@ -118,6 +125,7 @@ export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
           valor=""
           porDefecto={estado.tokenEnmascarado ?? "sin configurar"}
           ayuda="El token permanente del usuario del sistema. Se guarda acá y no vuelve a mostrarse completo; para cambiarlo, pegá el nuevo."
+          avisoAlEscribir={<AvisoClaveEnBackup carpeta={carpetaConClaves} />}
           onGuardar={(v) => guardarCampoWhatsapp("token", v).then(desenvolver)}
         />
         <CampoTexto
@@ -125,6 +133,7 @@ export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
           valor=""
           porDefecto={estado.appSecretEnmascarado ?? "sin configurar"}
           ayuda="Con esto se comprueba que cada mensaje viene de Meta. Sin ella no se acepta ninguno."
+          avisoAlEscribir={<AvisoClaveEnBackup carpeta={carpetaConClaves} />}
           onGuardar={(v) => guardarCampoWhatsapp("appSecret", v).then(desenvolver)}
         />
         <CampoTexto
@@ -251,7 +260,7 @@ export function ConfiguracionWhatsapp({ estado }: { estado: EstadoWhatsapp }) {
           {estado.ultimoMensaje
             ? `Último mensaje recibido: ${new Date(estado.ultimoMensaje.recibidoEn).toLocaleString("es-UY")} — ${estado.ultimoMensaje.resultado ?? "procesando"}.`
             : "Todavía no llegó ningún mensaje."}{" "}
-          <Link href="/bandeja#registro" className="text-primary underline-offset-2 hover:underline">
+          <Link href="/bandeja#registro" className="text-primary underline underline-offset-2">
             Ver el registro de recepción
           </Link>
         </p>

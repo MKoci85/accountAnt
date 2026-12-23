@@ -1,10 +1,16 @@
 import { Card, CardContent } from "@/components/ui/card";
 
+const TONOS = {
+  default: "text-foreground",
+  hormiga: "text-hormiga",
+  sobreprecio: "text-sobreprecio",
+};
+
 type StatCardProps = {
   label: string;
   value: string;
   hint: string;
-  tone?: "default" | "accent";
+  tone?: keyof typeof TONOS;
 };
 
 export function StatCard({ label, value, hint, tone = "default" }: StatCardProps) {
@@ -15,9 +21,7 @@ export function StatCard({ label, value, hint, tone = "default" }: StatCardProps
           {label}
         </div>
         <div
-          className={`mt-2 text-3xl font-semibold tracking-tight ${
-            tone === "accent" ? "text-destructive" : "text-foreground"
-          }`}
+          className={`mt-2 text-3xl font-semibold tracking-tight ${TONOS[tone]}`}
         >
           {value}
         </div>

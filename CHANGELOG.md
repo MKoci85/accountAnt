@@ -2,6 +2,50 @@
 
 Los cambios de cada versión de AccountAnt. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.1.3] - Sin publicar
+
+### Agregado
+
+- **Backup automático** de la base, las fotos de la bandeja y los estados de cuenta. Lo hace el servicio, y `npm run respaldo` lo hace en el momento. Se conservan los 14 más recientes y el primero de cada uno de los últimos 12 meses. Cómo restaurarlo está en el README.
+- **Ajustes → Backup**: la carpeta (por defecto, una de iCloud Drive), cada cuánto se hace (por defecto, todos los días) y si incluye las API keys y las credenciales de WhatsApp. Muestra también el último y el error si falló. Si las incluye, al cargar una clave de IA o de WhatsApp un aviso lo dice, con la carpeta donde va a quedar.
+- **Aviso en el inicio** si el backup se atrasa más de 2 días.
+- **Inicio: cómo va el mes contra el anterior**, hasta el mismo día ("$ X menos que a esta altura de…"), y **cuánto va en gastos hormiga en el año**.
+- **Pantallas de error propias**, en español: cuando una página falla (con botón para reintentar y el código para encontrar la causa en el log), cuando no se puede leer la base, y cuando se abre un gasto o un estado de cuenta que ya no existe. Antes aparecía la genérica de Next, en inglés.
+- **Cada pestaña del navegador dice qué pantalla es** ("Reportes · AccountAnt"). Antes todas decían "AccountAnt".
+- **Gastos y Reportes: las filas se pueden abrir en otra pestaña**, con Ctrl+clic, con la rueda del mouse o con el menú del botón derecho, desde cualquier parte de la fila; también con el teclado. Lo mismo vale para el lápiz de editar en Gastos y para las conversaciones del asistente.
+
+### Cambiado
+
+- **Cada color significa una sola cosa.** El mismo ocre se usaba para lo hormiga, el sobreprecio, los errores, los botones de borrar y los avisos. Ahora lo hormiga conserva el ocre, el sobreprecio es violeta, los errores y lo que borra son rojos, los avisos son ámbar y la etiqueta "Oferta", verde.
+- **Gastos fijos: "Pagar" se destaca sólo en lo que falta pagar este mes**, que además va primero en cada categoría. En lo ya pagado el botón dice "Pagar de nuevo" y la fecha del pago se ve en verde.
+
+### Corregido
+
+- **Reportes: los filtros ya no se pierden al abrir un ítem o un comercio y volver atrás.** Quedan en la dirección, así que también se puede guardar el enlace o recargar la página. Un período con nombre ("Este mes") sigue siendo relativo al día en que se abre.
+- Ajustes: la ayuda de "Modelos de respaldo" decía que el chat no los usa. Los usa, y también se salta a ellos cuando un modelo agotó su cuota.
+- Reportes: al abrir la página el reporte se calculaba dos veces.
+- **Diálogos: ya no se cortan en una ventana baja o con zoom.** Los más largos, como el de gasto fijo, quedaban con el título y los botones fuera de la pantalla y sin forma de llegar a ellos. Ahora se desplazan, y la lista de comercios se acerca sola a la vista al buscar. En "Analizar con IA", una conversación de título largo ya no se sale por el costado.
+- Accesibilidad: los botones que sólo tienen ícono, los campos de Ajustes y las fechas ahora tienen nombre para los lectores de pantalla, todas las pantallas tienen un título, y los textos más tenues del menú y de las listas se leen mejor.
+- Reportes: el eje de los gráficos repetía valores ("2k" dos veces) por redondear a miles.
+- Reportes: una categoría sin color propio podía salir con el color de lo hormiga, o con el de otra categoría del mismo gráfico.
+
+### Eliminado
+
+- **El instalador de Windows**, con todo lo que existía sólo para él: la compilación `standalone` de Next, que hacía que `next start` avisara en cada arranque que no era compatible, y las migraciones automáticas al abrir la base (`ACCOUNTANT_MIGRAR_AL_INICIAR` y `DRIZZLE_DIR`). Las migraciones se aplican con `npm run db:migrate`, como hasta ahora. El servicio de Windows no cambia.
+
+### Seguridad
+
+- **Next 16.5.3, sharp 0.35.6 y es-toolkit 1.54.0**, que corrigen avisos de seguridad críticos y altos. `npm audit --omit=dev` queda en 0. Restan 4 moderados que son sólo de desarrollo, de una dependencia de `drizzle-kit`: el arreglo que propone npm es bajarlo a una versión vieja.
+- **El servicio de Windows ya no corre con permisos de administrador.** Usa la cuenta `LocalService` en lugar de `LocalSystem`: el webhook de WhatsApp está publicado en internet, y así una falla ahí no da control sobre Windows.
+
+### Privacidad
+
+- El backup no lleva las API keys ni las credenciales de WhatsApp, salvo que se active en Ajustes: por defecto la carpeta se sincroniza con la nube. Los gastos, las conversaciones y los estados de cuenta sí van, sin cifrar.
+
+### Interno
+
+- Carpeta `futuro/`, fuera de git, para anotar ideas a futuro.
+
 ## [0.1.2] - Sin publicar
 
 ### Corregido

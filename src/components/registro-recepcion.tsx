@@ -172,7 +172,10 @@ export function RegistroRecepcion({ inicial }: { inicial: Registro }) {
         </Card>
       ) : (
         <Card
-          className={`max-h-[28rem] gap-0 divide-y divide-border overflow-y-auto px-0 py-0 ${buscando ? "opacity-60" : ""}`}
+          role="region"
+          aria-label="Mensajes del registro"
+          tabIndex={0}
+          className={`max-h-[28rem] gap-0 divide-y divide-border overflow-y-auto px-0 py-0 outline-none focus-visible:ring-2 focus-visible:ring-ring ${buscando ? "opacity-60" : ""}`}
         >
           {eventos.map((ev) => {
             const { icono: Icono, texto } = ORIGEN[ev.tipo === "whatsapp" ? "whatsapp" : ev.origen];

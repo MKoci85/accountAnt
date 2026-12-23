@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
+/**
+ * Un campo de búsqueda con su lista de resultados y una acción al final ("+
+ * Crear…"). La lista se desplaza sola a la vista al abrirse: dentro de un diálogo
+ * con scroll, o al final de la página, quedaría tapada.
+ */
 export function ComboboxBusqueda<T>({
   id,
   query,
@@ -45,12 +50,25 @@ export function ComboboxBusqueda<T>({
   const hayQuery = query.trim().length > 0;
   const panelVisible = abierto && hayQuery && !suspendido;
   const totalOpciones = resultados.length + 1;
+  const idPanel = `${id}-panel`;
+  const idOpcion = (indice: number) => `${id}-opcion-${indice}`;
 
   const huellaResultados = resultados.map(claveOpcion).join(",");
   const [huellaPrevia, setHuellaPrevia] = useState(huellaResultados);
   if (huellaPrevia !== huellaResultados) {
     setHuellaPrevia(huellaResultados);
     setIndiceActivo(0);
+  }
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (panelVisible) panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [panelVisible, huellaResultados]);
+
+  function mover(pasos: number) {
+    const indice = (indiceActivo + pasos + totalOpciones) % totalOpciones;
+    setIndiceActivo(indice);
+    document.getElementById(idOpcion(indice))?.scrollIntoView({ block: "nearest" });
   }
 
   function elegirIndice(indice: number) {
@@ -77,12 +95,12 @@ export function ComboboxBusqueda<T>({
     }
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setIndiceActivo((i) => (i + 1) % totalOpciones);
+      mover(1);
       return;
     }
     if (e.key === "ArrowUp") {
       e.preventDefault();
-      setIndiceActivo((i) => (i - 1 + totalOpciones) % totalOpciones);
+      mover(-1);
       return;
     }
     if (e.key === "Enter") {
@@ -90,9 +108,6 @@ export function ComboboxBusqueda<T>({
       elegirIndice(indiceActivo);
     }
   }
-
-  const idPanel = `${id}-panel`;
-  const idOpcion = (indice: number) => `${id}-opcion-${indice}`;
 
   return (
     <div className={`relative ${className ?? ""}`}>
@@ -123,6 +138,7 @@ export function ComboboxBusqueda<T>({
       />
       {panelVisible && (
         <div
+          ref={panelRef}
           id={idPanel}
           role="listbox"
           className={`absolute inset-x-0 z-10 overflow-hidden rounded-lg border bg-popover shadow-lg ${

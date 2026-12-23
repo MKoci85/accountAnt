@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { listarCategorias } from "@/app/actions/categorias";
 import { listarGastosFijos } from "@/app/actions/gastos-fijos";
 import { GastosFijosView } from "@/components/gastos-fijos-view";
 import { PageContainer } from "@/components/page-container";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Gastos fijos" };
 
 export default async function GastosFijosPage() {
   const [plantillas, categorias] = await Promise.all([

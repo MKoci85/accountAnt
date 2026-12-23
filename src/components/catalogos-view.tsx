@@ -75,7 +75,7 @@ export function CatalogosView({
           >
             {t.label}
             {t.key === "items" && gruposSimilares.length > 0 && (
-              <span className="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-destructive" />
+              <span className="ml-1.5 inline-block h-1.5 w-1.5 -translate-y-0.5 rounded-full bg-amber-500" />
             )}
           </button>
         ))}

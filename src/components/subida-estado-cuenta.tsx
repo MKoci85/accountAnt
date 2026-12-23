@@ -106,7 +106,7 @@ export function SubidaEstadoCuenta({
           </label>
         ) : (
           <span
-            className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground/60"
+            className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground"
             title="Requiere una API key de IA configurada en Ajustes"
           >
             <Sparkles className="h-3.5 w-3.5" />
@@ -132,7 +132,7 @@ export function SubidaEstadoCuenta({
             "Subir el PDF del estado de cuenta"
           )}
         </div>
-        <div className="text-[11px] text-muted-foreground/70">
+        <div className="text-[11px] text-muted-foreground">
           Imprimí solo el detalle, sin tus datos personales · máx.{" "}
           {formatearTamano(LIMITE_SUBIDA_BYTES)}
         </div>

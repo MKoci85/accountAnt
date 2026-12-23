@@ -1,7 +1,7 @@
 "use client";
 
 import { desenvolver, mensajeDe } from "@/lib/resultado";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { SlidersHorizontal, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +82,7 @@ export function CampoNumero({
   ayuda: string;
   onGuardar: (valor: number) => Promise<void>;
 }) {
+  const id = useId();
   const [texto, setTexto] = useState(String(valor));
   const [mensaje, setMensaje] = useState<Mensaje | null>(null);
   const [guardando, startGuardado] = useTransition();
@@ -110,9 +111,12 @@ export function CampoNumero({
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border/60 px-3.5 py-3">
-      <label className="text-[12.5px] font-medium">{etiqueta}</label>
+      <label htmlFor={id} className="text-[12.5px] font-medium">
+        {etiqueta}
+      </label>
       <div className="flex items-center gap-2">
         <Input
+          id={id}
           value={texto}
           inputMode="decimal"
           onChange={(e) => setTexto(e.target.value)}

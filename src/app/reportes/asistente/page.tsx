@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { listarConversaciones } from "@/app/actions/chat-ia";
 import { obtenerIADisponible } from "@/app/actions/configuracion";
@@ -5,6 +6,8 @@ import { ChatIAView } from "@/components/chat-ia-view";
 import { PageContainer } from "@/components/page-container";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Asistente" };
 
 export default async function AsistentePage() {
   const [conversaciones, ia] = await Promise.all([
@@ -32,7 +35,7 @@ export function Encabezado() {
           Reportes
         </Link>
         <span>/</span>
-        <span className="font-medium text-foreground">Asistente</span>
+        <h1 className="font-medium text-foreground">Asistente</h1>
         <Link
           href="/reportes/asistente/registro"
           className="ml-auto text-xs hover:text-foreground"

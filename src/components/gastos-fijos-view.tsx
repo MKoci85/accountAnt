@@ -24,12 +24,19 @@ import {
 import { formatearFechaCorta, formatearMonto } from "@/lib/formato";
 import type { Categoria } from "@/db/tipos";
 
+function estaPendiente(plantilla: GastoFijoConEstado) {
+  return plantilla.correspondeEsteMes && !plantilla.pagadoEsteMes;
+}
+
 function agruparPorCategoria(plantillas: GastoFijoConEstado[]) {
   const grupos = new Map<string, GastoFijoConEstado[]>();
   for (const plantilla of plantillas) {
     const actual = grupos.get(plantilla.categoriaNombre) ?? [];
     actual.push(plantilla);
     grupos.set(plantilla.categoriaNombre, actual);
+  }
+  for (const delGrupo of grupos.values()) {
+    delGrupo.sort((a, b) => Number(estaPendiente(b)) - Number(estaPendiente(a)));
   }
   return [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
@@ -112,7 +119,10 @@ export function GastosFijosView({
           </div>
           {plantilla.activo &&
             (plantilla.pagadoEsteMes ? (
-              <Badge variant="secondary" className="shrink-0 gap-1">
+              <Badge
+                variant="secondary"
+                className="shrink-0 gap-1 bg-chart-3/15 text-chart-3"
+              >
                 <Check className="h-3 w-3" />
                 {plantilla.ultimoPagoFecha
                   ? formatearFechaCorta(plantilla.ultimoPagoFecha)
@@ -146,13 +156,14 @@ export function GastosFijosView({
           {plantilla.activo && (
             <Button
               size="sm"
+              variant={estaPendiente(plantilla) ? "default" : "outline"}
               className="flex-1"
               onClick={() => {
                 setMensaje(null);
                 setPagando(plantilla);
               }}
             >
-              Pagar
+              {plantilla.pagadoEsteMes ? "Pagar de nuevo" : "Pagar"}
             </Button>
           )}
           {!plantilla.activo && (
@@ -169,7 +180,7 @@ export function GastosFijosView({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Editar gasto fijo"
+            aria-label={`Editar ${plantilla.nombre}`}
             title="Editar"
             onClick={() => abrirEdicion(plantilla)}
           >
@@ -179,7 +190,7 @@ export function GastosFijosView({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Archivar gasto fijo"
+              aria-label={`Archivar ${plantilla.nombre}`}
               title="Archivar"
               onClick={() => alternarArchivado(plantilla)}
             >
@@ -189,7 +200,7 @@ export function GastosFijosView({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Borrar gasto fijo"
+            aria-label={`Borrar ${plantilla.nombre}`}
             title="Borrar"
             onClick={() => setBorrando(plantilla)}
           >

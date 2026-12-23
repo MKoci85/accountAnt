@@ -44,6 +44,8 @@ import {
   type Ajuste,
   type ValorAjuste,
 } from "@/lib/config-server";
+import { escribirAjustesRespaldo } from "@/lib/respaldo-server";
+import type { AjustesRespaldo } from "@/lib/respaldo.mjs";
 import { revalidarBandeja } from "@/lib/revalidacion";
 
 function enmascarar(key: string): string {
@@ -180,6 +182,14 @@ export const guardarAjusteBandeja = accion(async (
   }
   await escribirAjusteBandeja(ajuste, activo);
   revalidarBandeja();
+});
+
+export const guardarAjustesRespaldo = accion(async (
+  cambio: Partial<AjustesRespaldo>,
+) => {
+  await escribirAjustesRespaldo(cambio);
+  revalidatePath("/ajustes");
+  revalidatePath("/");
 });
 
 export async function obtenerLimitadorIA(): Promise<boolean> {

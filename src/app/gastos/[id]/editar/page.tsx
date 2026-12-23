@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { listarCategorias } from "@/app/actions/categorias";
 import { obtenerGasto } from "@/app/actions/gastos";
@@ -5,6 +6,8 @@ import { NuevoGastoForm } from "@/components/nuevo-gasto-form";
 import { PageContainer } from "@/components/page-container";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Editar gasto" };
 
 export default async function EditarGastoPage({
   params,
@@ -51,9 +54,9 @@ export default async function EditarGastoPage({
               Estado de cuenta
             </Link>
             <span>/</span>
-            <span className="font-medium text-foreground">
+            <h1 className="font-medium text-foreground">
               Revisar importación
-            </span>
+            </h1>
           </>
         ) : (
           <>
@@ -65,7 +68,7 @@ export default async function EditarGastoPage({
               {gasto.emisorNombre}
             </Link>
             <span>/</span>
-            <span className="font-medium text-foreground">Editar</span>
+            <h1 className="font-medium text-foreground">Editar</h1>
           </>
         )}
       </div>

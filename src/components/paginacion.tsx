@@ -102,6 +102,7 @@ export function PiePaginacion({
           <Button
             variant="outline"
             size="sm"
+            aria-label="Página anterior"
             disabled={paginaActual <= 1}
             onClick={() => setPagina(paginaActual - 1)}
           >
@@ -113,6 +114,7 @@ export function PiePaginacion({
           <Button
             variant="outline"
             size="sm"
+            aria-label="Página siguiente"
             disabled={paginaActual >= totalPaginas}
             onClick={() => setPagina(paginaActual + 1)}
           >

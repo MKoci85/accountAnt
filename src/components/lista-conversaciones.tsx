@@ -2,6 +2,7 @@
 
 import { desenvolver } from "@/lib/resultado";
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,10 +69,9 @@ export function ListaConversaciones({
               />
             ) : (
               <>
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 text-left"
-                  onClick={() => router.push(`/reportes/asistente/${c.id}`)}
+                <Link
+                  href={`/reportes/asistente/${c.id}`}
+                  className="min-w-0 flex-1"
                 >
                   <div className="truncate text-[12.5px] font-medium">
                     {c.titulo}
@@ -80,7 +80,7 @@ export function ListaConversaciones({
                     {formatearFechaLarga(new Date(c.actualizadaEn))} · {c.modelo}
                     {c.canal === "whatsapp" && " · WhatsApp"}
                   </div>
-                </button>
+                </Link>
                 <Button
                   variant="ghost"
                   size="icon-xs"

@@ -230,7 +230,12 @@ function PanelChat({ conversacion }: { conversacion: ConversacionCompleta }) {
         </p>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div
+        role="region"
+        aria-label="Mensajes"
+        tabIndex={0}
+        className="flex-1 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
         {mensajes.length === 0 ? (
           <p className="py-10 text-center text-[12.5px] text-muted-foreground">
             Preguntá algo sobre tus gastos. Con el botón de adjuntar le pasás el
@@ -433,7 +438,10 @@ function Burbuja({ mensaje }: { mensaje: MensajeChat }) {
               Reporte adjunto ({reporte.length.toLocaleString("es-UY")}{" "}
               caracteres)
             </summary>
-            <pre className="mt-1.5 max-h-64 overflow-auto rounded-md bg-background/60 p-2 text-[10.5px] leading-relaxed">
+            <pre
+              tabIndex={0}
+              className="mt-1.5 max-h-64 overflow-auto rounded-md bg-background/60 p-2 text-[10.5px] leading-relaxed"
+            >
               {reporte}
             </pre>
           </details>

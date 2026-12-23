@@ -1,61 +1,93 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check, Copy, MessageSquare, Sparkles, TrendingDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  obtenerReporte,
-  exportarReporteJSON,
-  type Reporte,
-} from "@/app/actions/reportes";
-import {
-  FiltroDropdown,
-  FiltroMultiple,
-  etiquetaPeriodo,
-  rangos,
-  resolverRango,
-} from "@/components/filtros-reporte";
+import { exportarReporteJSON, type Reporte } from "@/app/actions/reportes";
+import { FiltroDropdown, FiltroMultiple } from "@/components/filtros-reporte";
 import { SeccionesReporte } from "@/components/secciones-reporte";
 import { DialogoAnalizarIA } from "@/components/dialogo-analizar-ia";
 import type { IADisponible } from "@/app/actions/configuracion";
-import { hoyISO } from "@/lib/formato";
+import {
+  consultaReporteAURL,
+  consultaReporteDesdeURL,
+  periodoDeConsulta,
+  RANGOS_REPORTE,
+  type ConsultaReporte,
+} from "@/lib/filtros-reporte";
 import type { Categoria, Emisor, FiltrosReporte } from "@/db/tipos";
 
+/** Una fecha escrita a mano espera a que se deje de tipear. */
+const DEMORA_TIPEO_MS = 350;
+
+/**
+ * /reportes. Los filtros viven en la URL: la página la lee, calcula el reporte y
+ * lo manda junto con los `filtros` con los que lo calculó, que son los que usan
+ * los enlaces, el JSON y el asistente. También se guardan acá, para que los
+ * controles respondan sin esperar al servidor; se escriben con `replace` y, si la
+ * URL cambia por otro lado (el link "Reportes" del menú), se vuelven a leer.
+ */
 export function ReportesView({
-  reporteInicial,
+  reporte,
+  filtros,
   categorias,
   emisores,
   ia,
+  hoy,
 }: {
-  reporteInicial: Reporte;
+  reporte: Reporte;
+  filtros: FiltrosReporte;
   categorias: Categoria[];
   emisores: Emisor[];
   ia: IADisponible | null;
+  /** Fecha ISO de hoy según el servidor, contra la que se resuelven los rangos. */
+  hoy: string;
 }) {
-  const [periodo, setPeriodo] = useState(() => resolverRango("mes"));
-  const [categoriaIds, setCategoriaIds] = useState<number[]>([]);
-  const [emisorIds, setEmisorIds] = useState<number[]>([]);
-  const [reporte, setReporte] = useState(reporteInicial);
-  const [cargando, startCarga] = useTransition();
+  const router = useRouter();
+  const params = useSearchParams();
+  const [consulta, setConsulta] = useState(() =>
+    consultaReporteDesdeURL(params, categorias, emisores)
+  );
+  const [urlVista, setUrlVista] = useState(() => params.toString());
+  const [urlEscrita, setUrlEscrita] = useState(urlVista);
+  const urlActual = params.toString();
+  if (urlActual !== urlVista) {
+    setUrlVista(urlActual);
+    if (urlActual !== urlEscrita) {
+      setConsulta(consultaReporteDesdeURL(params, categorias, emisores));
+      setUrlEscrita(urlActual);
+    }
+  }
+  const periodo = periodoDeConsulta(consulta, hoy);
+
+  const [cargando, startNavegar] = useTransition();
+  const demora = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(demora.current), []);
+
+  function aplicar(cambios: Partial<ConsultaReporte>, demorar = false) {
+    const nueva = { ...consulta, ...cambios };
+    const url = consultaReporteAURL(nueva).toString();
+    setConsulta(nueva);
+    setUrlEscrita(url);
+    clearTimeout(demora.current);
+    const ir = () =>
+      startNavegar(() =>
+        router.replace(url ? `/reportes?${url}` : "/reportes", { scroll: false })
+      );
+    if (demorar) demora.current = setTimeout(ir, DEMORA_TIPEO_MS);
+    else ir();
+  }
+
+  function cambiarFecha(cambio: Partial<ConsultaReporte["periodo"]>) {
+    aplicar({ rango: "personalizado", periodo: { ...periodo, ...cambio } }, true);
+  }
+
   const [copiado, setCopiado] = useState(false);
   const [analizando, setAnalizando] = useState(false);
-
-  const filtros: FiltrosReporte = {
-    desde: periodo.desde || "1900-01-01",
-    hasta: periodo.hasta || hoyISO(),
-    categoriaIds,
-    emisorIds,
-  };
-
-  const claveFiltros = JSON.stringify(filtros);
-  useEffect(() => {
-    startCarga(async () => {
-      setReporte(await obtenerReporte(JSON.parse(claveFiltros)));
-    });
-  }, [claveFiltros]);
 
   async function copiarJSON() {
     const json = await exportarReporteJSON(filtros);
@@ -72,41 +104,43 @@ export function ReportesView({
         <div className="flex flex-wrap gap-2">
           <FiltroDropdown
             etiqueta="Período"
-            valor={etiquetaPeriodo(periodo)}
-            opciones={rangos.map((r) => ({ valor: r.label, label: r.label }))}
-            onCambio={(label) => {
-              const rango = rangos.find((r) => r.label === label);
-              if (rango) setPeriodo(resolverRango(rango.key));
+            valor={consulta.rango === "personalizado" ? "Personalizado" : consulta.rango}
+            opciones={RANGOS_REPORTE.map((r) => ({ valor: r.key, label: r.label }))}
+            onCambio={(valor) => {
+              const rango = RANGOS_REPORTE.find((r) => r.key === valor)?.key;
+              if (rango) aplicar({ rango });
             }}
           />
           <FiltroMultiple
             etiqueta="Categorías"
             etiquetaVacio="Todas"
-            seleccionados={categoriaIds}
+            seleccionados={consulta.categoriaIds}
             opciones={categorias.map((c) => ({ id: c.id, nombre: c.nombre }))}
-            onCambio={setCategoriaIds}
+            onCambio={(categoriaIds) => aplicar({ categoriaIds })}
           />
           <FiltroMultiple
             etiqueta="Comercios"
             etiquetaVacio="Todos"
-            seleccionados={emisorIds}
+            seleccionados={consulta.emisorIds}
             opciones={emisores.map((e) => ({ id: e.id, nombre: e.nombre }))}
-            onCambio={setEmisorIds}
+            onCambio={(emisorIds) => aplicar({ emisorIds })}
           />
           <div className="flex items-center gap-1.5">
             <Input
               type="date"
+              aria-label="Desde"
               value={periodo.desde}
               max={periodo.hasta || undefined}
-              onChange={(e) => setPeriodo((p) => ({ ...p, desde: e.target.value }))}
+              onChange={(e) => cambiarFecha({ desde: e.target.value })}
               className="h-8 w-[9.5rem] text-[13px]"
             />
             <span className="text-[12.5px] text-muted-foreground">a</span>
             <Input
               type="date"
+              aria-label="Hasta"
               value={periodo.hasta}
               min={periodo.desde || undefined}
-              onChange={(e) => setPeriodo((p) => ({ ...p, hasta: e.target.value }))}
+              onChange={(e) => cambiarFecha({ hasta: e.target.value })}
               className="h-8 w-[9.5rem] text-[13px]"
             />
           </div>

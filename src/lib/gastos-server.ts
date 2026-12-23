@@ -14,7 +14,8 @@ import {
 } from "@/db/schema";
 import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { agruparGastosCombinables, clavePar } from "@/lib/duplicados";
-import { mesEnCurso } from "@/lib/formato";
+import { sumarMeses } from "@/lib/fechas";
+import { mesEnCurso, redondearCentavos } from "@/lib/formato";
 import {
   limitesDeRango,
   type ConsultaGastos,
@@ -510,23 +511,40 @@ export function gruposGastosCombinables(): GastoResumen[][] {
 }
 
 /**
- * Lo que muestra el dashboard del mes en curso, sumado en SQL. Una compra en
- * cuotas cuenta como gasto registrado pero no suma (`noEsCompraEnCuotas`):
- * suman sus cuotas.
+ * Lo gastado entre dos fechas ISO, inclusive, sumado en SQL con la misma regla
+ * que `/reportes`: una compra en cuotas no suma, suman sus cuotas
+ * (`noEsCompraEnCuotas`).
  */
-export function resumenDelMes(hoy: Date) {
-  const { desde } = mesEnCurso(hoy);
-  const enElMes = and(gte(gastos.fecha, desde), lte(gastos.fecha, `${desde.slice(0, 7)}-31`));
-
-  const montos = db
+function sumaEntre(desde: string, hasta: string) {
+  const importe = sql`${gastoItems.precio} * ${gastoItems.cantidad}`;
+  const suma = db
     .select({
-      total: sql<number>`coalesce(sum(${gastoItems.precio} * ${gastoItems.cantidad}), 0)`,
-      hormiga: sql<number>`coalesce(sum(case when ${gastoItems.esHormiga} then ${gastoItems.precio} * ${gastoItems.cantidad} else 0 end), 0)`,
+      total: sql<number>`coalesce(sum(${importe}), 0)`,
+      lineas: sql<number>`count(*)`,
+      hormiga: sql<number>`coalesce(sum(case when ${gastoItems.esHormiga} then ${importe} else 0 end), 0)`,
+      lineasHormiga: sql<number>`coalesce(sum(case when ${gastoItems.esHormiga} then 1 else 0 end), 0)`,
     })
     .from(gastoItems)
     .innerJoin(gastos, eq(gastos.id, gastoItems.gastoId))
-    .where(and(enElMes, noEsCompraEnCuotas))
+    .where(and(gte(gastos.fecha, desde), lte(gastos.fecha, hasta), noEsCompraEnCuotas))
     .get();
+  return suma ?? { total: 0, lineas: 0, hormiga: 0, lineasHormiga: 0 };
+}
+
+/**
+ * Lo que muestra el dashboard: el mes en curso, cuánto va contra el mes
+ * anterior hasta el mismo día, y lo hormiga del año. Una compra en cuotas
+ * cuenta como gasto registrado pero no suma.
+ */
+export function resumenDelMes(hoy: Date) {
+  const { desde, hasta } = mesEnCurso(hoy);
+  const finDeMes = `${desde.slice(0, 7)}-31`;
+  const enElMes = and(gte(gastos.fecha, desde), lte(gastos.fecha, finDeMes));
+  const montos = sumaEntre(desde, finDeMes);
+
+  const hastaAnterior = sumarMeses(hasta, -1);
+  const anterior = sumaEntre(sumarMeses(desde, -1), hastaAnterior);
+  const anio = sumaEntre(`${hasta.slice(0, 4)}-01-01`, hasta);
 
   const cantidad =
     db.select({ n: sql<number>`count(*)` }).from(gastos).where(enElMes).get()?.n ?? 0;
@@ -541,8 +559,21 @@ export function resumenDelMes(hoy: Date) {
     .map((f) => f.id);
 
   return {
-    total: montos?.total ?? 0,
-    hormiga: montos?.hormiga ?? 0,
+    total: montos.total,
+    hormiga: montos.hormiga,
+    comparacion:
+      anterior.lineas > 0
+        ? {
+            hastaAnterior,
+            diferencia: redondearCentavos(
+              redondearCentavos(sumaEntre(desde, hasta).total) - redondearCentavos(anterior.total)
+            ),
+          }
+        : null,
+    hormigaDelAnio: {
+      monto: redondearCentavos(anio.hormiga),
+      compras: anio.lineasHormiga,
+    },
     cantidad,
     recientes: resumenesDeGastos(recientes),
   };

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   obtenerEstadoIA,
   obtenerLimitadorIA,
@@ -10,9 +11,13 @@ import { ConfiguracionWhatsapp } from "@/components/configuracion-whatsapp";
 import { ConfiguracionBandeja } from "@/components/configuracion-bandeja";
 import { ConfiguracionUmbralesDialog } from "@/components/configuracion-umbrales-dialog";
 import { ConfiguracionEndpointsDialog } from "@/components/configuracion-endpoints-dialog";
+import { SeccionRespaldo } from "@/components/seccion-respaldo";
+import { obtenerEstadoRespaldo } from "@/lib/respaldo-server";
 import { PageContainer } from "@/components/page-container";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Ajustes" };
 
 export default async function AjustesPage() {
   const estadoIA = await obtenerEstadoIA();
@@ -20,6 +25,10 @@ export default async function AjustesPage() {
   const configAvanzada = await obtenerConfigAvanzada();
   const ajustesBandeja = await obtenerAjustesBandeja();
   const whatsapp = await obtenerEstadoWhatsapp();
+  const respaldo = await obtenerEstadoRespaldo();
+  const carpetaConClaves = respaldo.ajustes.incluirClaves
+    ? respaldo.ajustes.carpeta
+    : null;
 
   return (
     <PageContainer>
@@ -34,10 +43,12 @@ export default async function AjustesPage() {
         activo={estadoIA.activo}
         estados={estadoIA.estados}
         limitador={limitador}
+        carpetaConClaves={carpetaConClaves}
       />
 
       <ConfiguracionBandeja ajustes={ajustesBandeja} />
-      <ConfiguracionWhatsapp estado={whatsapp} />
+      <ConfiguracionWhatsapp estado={whatsapp} carpetaConClaves={carpetaConClaves} />
+      <SeccionRespaldo estado={respaldo} />
       <ConfiguracionUmbralesDialog inicial={configAvanzada} />
       <ConfiguracionEndpointsDialog inicial={configAvanzada} />
     </PageContainer>
