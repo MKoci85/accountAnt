@@ -85,6 +85,17 @@ describe("mensajesDeWebhook", () => {
     ).toEqual([{ id: "t", remitente: "1", mediaId: null, texto: "hola" }]);
   });
 
+  it("un texto con el link de DGI es un comprobante, no una pregunta", () => {
+    const link =
+      "https://www.efactura.dgi.gub.uy/consultaQR/cfe?212345670012,101,A,1234,500.00,03/09/2026,ABC123";
+    expect(
+      mensajesDeWebhook(
+        webhook([{ id: "l", from: "1", type: "text", text: { body: `mirá ${link}` } }]),
+        ID_NUMERO
+      )
+    ).toEqual([{ id: "l", remitente: "1", mediaId: null, linkCfe: link }]);
+  });
+
   it("ignora los mensajes dirigidos a otro número", () => {
     expect(
       mensajesDeWebhook(webhook([{ id: "x", from: "1", image: { id: "M" } }], "999"), ID_NUMERO)

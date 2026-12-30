@@ -75,6 +75,8 @@ export const mensajesWhatsapp = sqliteTable("mensajes_whatsapp", {
    * de terminar de leerla. Null cuando el mensaje no era una imagen.
    */
   mediaId: text("media_id"),
+  /** El link de DGI que traía el mensaje, para poder retomarlo igual que una foto. */
+  linkCfe: text("link_cfe"),
   /** Null = todavía procesando (o interrumpido). */
   resultado: text("resultado"),
 });

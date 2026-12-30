@@ -83,7 +83,7 @@ export function ConfiguracionWhatsapp({
     <SeccionColapsable
       icono={MessageCircle}
       titulo="WhatsApp"
-      descripcion="Recibir fotos de comprobantes por WhatsApp y hacerle preguntas al asistente. Cada foto recorre el mismo camino que una subida a la bandeja de entrada. Necesita una app de Meta con el producto WhatsApp y esta ruta abierta a internet (Tailscale Funnel); los pasos están en el README."
+      descripcion="Recibir fotos de comprobantes por WhatsApp y hacerle preguntas al asistente. Cada foto recorre el mismo camino que una subida a la bandeja de entrada, y el link de DGI que da la cámara al leer el QR vale igual que la foto. Necesita una app de Meta con el producto WhatsApp y esta ruta abierta a internet (Tailscale Funnel); los pasos están en el README."
     >
       <div className="flex flex-col gap-3">
         <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/60 px-3 py-2.5">
@@ -175,9 +175,9 @@ export function ConfiguracionWhatsapp({
             <option value="nunca">Nunca</option>
           </Select>
           <p className="text-[11.5px] text-muted-foreground">
-            A lo sumo un mensaje por foto. &quot;Algo para hacer&quot; es que no
-            se pudo leer, que ya estaba cargada o que quedó en la bandeja para
-            revisar. Las consultas al asistente siempre se contestan.
+            A lo sumo un mensaje por comprobante. &quot;Algo para hacer&quot; es
+            que no se pudo leer, que ya estaba cargado o que quedó en la bandeja
+            para revisar. Las consultas al asistente siempre se contestan.
           </p>
         </div>
 
@@ -203,7 +203,7 @@ export function ConfiguracionWhatsapp({
               en el asistente; después de 2 horas sin mensajes, o al mandar
               &quot;nueva&quot;, empieza otra. Una pregunta que ya se hizo en
               la misma conversación se ignora. Apagado, un texto recibe el
-              aviso de que sólo se leen fotos y no gasta cuota de IA.
+              aviso de que sólo se leen comprobantes y no gasta cuota de IA.
             </span>
             <span className="mt-1 block text-[11.5px] text-muted-foreground">
               Las respuestas llevan montos, comercios, ítems y categorías: pasan

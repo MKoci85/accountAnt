@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   claveComprobante,
+  compararCompras,
   entrantesEnConflicto,
   esDeMesAnterior,
   motivoDeRevision,
@@ -25,6 +26,58 @@ describe("claveComprobante", () => {
     expect(claveComprobante({ ...base, numero: "124" })).not.toBe(
       claveComprobante(base)
     );
+  });
+});
+
+describe("compararCompras", () => {
+  const compra = {
+    fecha: "2026-10-05",
+    total: 150,
+    items: [
+      { nombre: "PAN FLAUTA", precio: 50 },
+      { nombre: "LECHE ENTERA 1L", precio: 100 },
+    ],
+  };
+
+  it("misma fecha, total e ítems es la misma compra, aunque cambie el orden o un nombre", () => {
+    const leida = {
+      ...compra,
+      total: null,
+      items: [
+        { nombre: "Leche entera 1 L", precio: 100 },
+        { nombre: "P4N FL", precio: 50 },
+      ],
+    };
+    expect(compararCompras(compra, leida)).toBe("misma");
+  });
+
+  it("sin detalle de un lado alcanza con el total, pero al centavo", () => {
+    expect(compararCompras(compra, { ...compra, items: [] })).toBe("misma");
+    expect(compararCompras(compra, { ...compra, items: [], total: 150.5 })).toBe("posible");
+  });
+
+  it("con otros ítems sólo es posible: no da para descartar ninguna", () => {
+    const otra = { ...compra, items: [{ nombre: "NAFTA", precio: 150 }] };
+    expect(compararCompras(compra, otra)).toBe("posible");
+    expect(
+      compararCompras(
+        { ...compra, items: [{ nombre: "CAFE", precio: 150 }] },
+        otra
+      )
+    ).toBe("posible");
+  });
+
+  it("sin fecha de un lado nunca es seguro", () => {
+    expect(compararCompras(compra, { ...compra, fecha: null })).toBe("posible");
+    expect(compararCompras(compra, { ...compra, fecha: null, items: [] })).toBeNull();
+  });
+
+  it("otra fecha u otro total es otra compra", () => {
+    expect(compararCompras(compra, { ...compra, fecha: "2026-10-06" })).toBeNull();
+    expect(compararCompras(compra, { ...compra, total: 152 })).toBeNull();
+    expect(
+      compararCompras({ ...compra, total: null, items: [] }, { ...compra, items: [] })
+    ).toBeNull();
   });
 });
 

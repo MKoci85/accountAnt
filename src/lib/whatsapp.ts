@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { linkCfeEnTexto } from "@/lib/cfe/qr";
 
 export const MODOS_RESPUESTA = ["nunca", "problemas", "siempre"] as const;
 export type ModoRespuesta = (typeof MODOS_RESPUESTA)[number];
@@ -43,6 +44,8 @@ export type MensajeEntrante = {
   mediaId: string | null;
   /** El texto de un mensaje de texto, que va al asistente. Una foto no lo lleva aunque tenga epígrafe. */
   texto?: string;
+  /** El link de DGI de un comprobante, si el texto trae uno. Se lee como un QR y no va al asistente. */
+  linkCfe?: string;
 };
 
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
@@ -89,11 +92,12 @@ export function mensajesDeWebhook(
           !mediaId && esObjeto(m.text) && typeof m.text.body === "string"
             ? m.text.body.trim()
             : "";
+        const linkCfe = linkCfeEnTexto(texto);
         mensajes.push({
           id: m.id,
           remitente: normalizarNumero(m.from),
           mediaId,
-          ...(texto ? { texto } : {}),
+          ...(linkCfe ? { linkCfe } : texto ? { texto } : {}),
         });
       }
     }
@@ -103,7 +107,13 @@ export function mensajesDeWebhook(
 
 /** Lo que pasó con un mensaje, en los términos que le importan a la respuesta. */
 export type DesenlaceMensaje =
-  | { tipo: "guardado"; comercio: string; total: number }
+  | {
+      tipo: "guardado";
+      comercio: string;
+      total: number;
+      /** La misma compra esperaba en la bandeja y salió de ahí. */
+      resolvioPendiente?: boolean;
+    }
   /** En la bandeja sin nada raro: el guardado automático está apagado. */
   | { tipo: "en-bandeja" }
   | { tipo: "pendiente"; motivo: string }
@@ -111,7 +121,7 @@ export type DesenlaceMensaje =
 
 /**
  * El texto a contestar por WhatsApp, o null si no corresponde contestar. No es
- * un chat: a lo sumo una respuesta por foto. En modo "problemas" sólo se
+ * un chat: a lo sumo una respuesta por comprobante. En modo "problemas" sólo se
  * contesta cuando hay algo para hacer (no se pudo leer, quedó para revisar).
  */
 export function textoRespuesta(
@@ -128,7 +138,11 @@ export function textoRespuesta(
       return modo === "siempre" ? "Recibido: quedó en la bandeja para revisar." : null;
     case "guardado":
       return modo === "siempre"
-        ? `Guardado: ${desenlace.comercio}, $ ${desenlace.total.toLocaleString("es-UY")}.`
+        ? `Guardado: ${desenlace.comercio}, $ ${desenlace.total.toLocaleString("es-UY")}.${
+            desenlace.resolvioPendiente
+              ? " Era la misma compra que esperaba en la bandeja, así que la saqué de ahí."
+              : ""
+          }`
         : null;
   }
 }

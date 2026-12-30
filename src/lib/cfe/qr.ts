@@ -36,6 +36,33 @@ export function parsearQR(textoQR: string): DatosQR {
   return { ruc, tipoCfe, serie, numero, monto, fecha, hash };
 }
 
+const LINK_CFE = /(?:https?:\/\/)?[\w.-]*dgi\.gub\.uy\/consultaQR[^\s?]*\?\S*/i;
+
+/**
+ * El link de consulta de DGI que trae un texto, aunque venga con algo escrito
+ * alrededor. Es lo que da la cámara del celular al leer el QR, y lleva los
+ * mismos datos que éste. Si el primer tramo no alcanza se prueba con todo lo
+ * que sigue: un link copiado del papel puede venir cortado en renglones.
+ * @returns el link, o null si el texto no trae ninguno. Uno incompleto se
+ *   devuelve igual: `parsearQR` es quien lo rechaza.
+ */
+export function linkCfeEnTexto(texto: string): string | null {
+  const encontrado = LINK_CFE.exec(texto);
+  if (!encontrado) return null;
+  const tramo = encontrado[0];
+  const resto = texto.slice(encontrado.index).replace(/\s+/g, "");
+  return !esLinkCompleto(tramo) && esLinkCompleto(resto) ? resto : tramo;
+}
+
+function esLinkCompleto(link: string): boolean {
+  try {
+    parsearQR(link);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * La fecha del QR en formato ISO (`aaaa-mm-dd`). Casi todos los emisores la
  * escriben `dd/mm/aaaa`, pero no es lo único que circula: hay POS que mandan

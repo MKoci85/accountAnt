@@ -2,6 +2,21 @@
 
 Los cambios de cada versión de AccountAnt. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.1.4] - Sin publicar
+
+### Agregado
+
+- **WhatsApp: se puede mandar el link del QR en vez de la foto.** Cuando la cámara del celular lee el QR pero la app no lo encuentra en la foto, alcanza con copiar el link de DGI que muestra la cámara y mandarlo, solo o con texto alrededor. Se valida en DGI, el comercio sale del RUT y los ítems del proveedor de CFE, igual que con un QR: se guarda solo si no queda nada por decidir, y si no va a la bandeja. Las respuestas son las mismas. No usa IA, y funciona también con las consultas al asistente apagadas. Si el link llega incompleto, lo dice y no deja nada en la bandeja.
+- **La bandeja reconoce la misma compra mandada dos veces** por fecha, total e ítems, aunque una sea una foto leída con IA (que no trae el número del comprobante). Si mandaste la foto y después el link, o al revés, queda una sola en la bandeja: con los datos validados, la foto, y los ítems que había leído la IA si el proveedor no los trajo. Si sólo coinciden la fecha y el total, o ya hay un gasto cargado así, no se guarda sola y avisa para que decidas.
+
+### Corregido
+
+- **Documentación al día con la app**: el README no contaba las compras en cuotas ni el procesador Odoo, y describía mal el IVA de Taface, la asignación del procesador a un comercio, la importación del estado de cuenta, para qué sirve combinar gastos, qué archivos quedan guardados y qué datos salen de la compu. También se corrigieron `CLAUDE.md` y los documentos de `docs/`.
+
+### Interno
+
+- Migración `0046_mensajes_link_cfe`: hay que correr `npm run db:migrate`. Guarda el link con el mensaje, para poder retomarlo si el servicio se reinicia a mitad de la lectura.
+
 ## [0.1.3] - Sin publicar
 
 ### Agregado

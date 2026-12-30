@@ -5,20 +5,22 @@
  */
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { categorias, emisores, gastos, gastosEntrantes } from "@/db/schema";
+import { categorias, emisores, gastoItems, gastos, gastosEntrantes } from "@/db/schema";
 import { montoDesdeQR, parsearQR } from "@/lib/cfe/qr";
 import { leerAjuste, leerAjustesBandeja } from "@/lib/config-server";
 import { esFechaISOValida } from "@/lib/formato";
 import {
   claveComprobante,
+  compararCompras,
   motivoDeRevision,
   parsearItemsEntrante,
   type FallaRecepcion,
   type ItemEntrante,
 } from "@/lib/entrantes";
 import {
+  borrarEntrante,
   guardarImagenEntrante,
   leerImagenEntrante,
   registrarFallas,
@@ -85,6 +87,9 @@ function unirAvisos(...avisos: (string | null | undefined)[]): string | null {
   const presentes = avisos.filter((a): a is string => Boolean(a));
   return presentes.length ? presentes.join(" ") : null;
 }
+
+const AVISO_ITEMS_CON_IA =
+  "Los ítems se leyeron de la foto con IA: revisalos contra el papel.";
 
 /**
  * Resuelve un QR (o el link de DGI equivalente) con el mismo `consultarCFE` del
@@ -192,7 +197,7 @@ async function completarItemsConIA(
     aviso: unirAvisos(
       lectura.aviso,
       ticket.aviso,
-      "Los ítems se leyeron de la foto con IA: revisalos contra el papel."
+      AVISO_ITEMS_CON_IA
     ),
   };
 }
@@ -272,8 +277,20 @@ export type ResultadoRecepcion =
       /** Por qué no se guardó solo; null si el guardado automático está apagado. */
       pendientePor: string | null;
     }
-  | { ok: true; destino: "gasto"; gastoId: number; comercio: string; total: number }
-  | { ok: false; motivo: "en-bandeja" | "ya-cargado"; mensaje: string };
+  | {
+      ok: true;
+      destino: "gasto";
+      gastoId: number;
+      comercio: string;
+      total: number;
+      /** Si resolvió la misma compra, que esperaba en la bandeja leída con IA. */
+      resolvioPendiente: boolean;
+    }
+  | {
+      ok: false;
+      motivo: "en-bandeja" | "ya-cargado" | "link-incompleto";
+      mensaje: string;
+    };
 
 /**
  * Si el comprobante ya está en la bandeja o ya es un gasto. El índice único de
@@ -322,6 +339,112 @@ async function comprobanteRepetido(
   }
 
   return null;
+}
+
+function compraDe(e: Pick<Lectura, "fecha" | "total" | "itemsJson">) {
+  return { fecha: e.fecha, total: e.total, items: parsearItemsEntrante(e.itemsJson) };
+}
+
+/**
+ * Busca la misma compra entre lo que espera en la bandeja y los gastos ya
+ * cargados, por fecha, total e ítems: una foto leída con IA no trae el número
+ * del comprobante, así que `comprobanteRepetido` no la reconoce. Dos lecturas
+ * con número no se comparan: si fueran la misma ya habría coincidido.
+ *
+ * Contra un gasto sólo se avisa, nunca se descarta lo recibido: sus líneas ya
+ * pasaron por el formulario y no se pueden comparar una a una.
+ */
+async function buscarCompraParecida(
+  lectura: Lectura,
+  ignorarEntranteId?: number
+): Promise<{ pendiente: Entrante | null; aviso: string | null }> {
+  if (lectura.estado !== "pendiente") return { pendiente: null, aviso: null };
+  const compra = compraDe(lectura);
+
+  const pendientes = (await db.select().from(gastosEntrantes))
+    .filter(
+      (e) =>
+        e.id !== ignorarEntranteId &&
+        e.estado === "pendiente" &&
+        !(e.claveComprobante && lectura.claveComprobante)
+    )
+    .map((entrante) => ({
+      entrante,
+      parecido: compararCompras(compra, compraDe(entrante)),
+    }));
+  const pendiente = pendientes.find((p) => p.parecido === "misma")?.entrante ?? null;
+  const enBandeja = pendientes.some((p) => p.parecido === "posible")
+    ? "En la bandeja hay otro comprobante que puede ser esta misma compra: si es así, descartá uno de los dos."
+    : null;
+
+  let cargado: string | null = null;
+  if (lectura.fecha !== null) {
+    const delDia = await db
+      .select({
+        comercio: emisores.nombre,
+        total: sql<number>`sum(${gastoItems.cantidad} * ${gastoItems.precio})`,
+      })
+      .from(gastos)
+      .innerJoin(emisores, eq(emisores.id, gastos.emisorId))
+      .innerJoin(gastoItems, eq(gastoItems.gastoId, gastos.id))
+      .where(
+        and(
+          eq(gastos.fecha, lectura.fecha),
+          lectura.claveComprobante ? isNull(gastos.serie) : undefined
+        )
+      )
+      .groupBy(gastos.id);
+    const gasto = delDia.find(
+      (g) =>
+        compararCompras(compra, { fecha: lectura.fecha, total: g.total, items: [] }) !==
+        null
+    );
+    if (gasto) {
+      cargado = `Ya hay un gasto de ${gasto.comercio} con la misma fecha y el mismo total: si es la misma compra, descartá este comprobante.`;
+    }
+  }
+
+  return { pendiente, aviso: unirAvisos(cargado, enBandeja) };
+}
+
+/** Un comprobante validado que llegó sin ítems toma los que la IA ya había leído de la foto. */
+function conItemsYaLeidos<T extends Lectura>(lectura: T, itemsJson: string): T {
+  if (
+    lectura.estado !== "pendiente" ||
+    parsearItemsEntrante(lectura.itemsJson).length ||
+    !parsearItemsEntrante(itemsJson).length
+  ) {
+    return lectura;
+  }
+  return {
+    ...lectura,
+    itemsJson,
+    aviso: unirAvisos(lectura.aviso, AVISO_ITEMS_CON_IA),
+  };
+}
+
+/**
+ * La foto de una compra que ya esperaba en la bandeja: no entra otra vez, pero
+ * le deja a la que está lo que le falte (la foto, si llegó por link, y los
+ * ítems).
+ */
+async function sumarAPendiente(
+  pendiente: Entrante,
+  lectura: Lectura,
+  imagen: Buffer | null
+): Promise<Extract<ResultadoRecepcion, { ok: false }>> {
+  const { itemsJson, aviso } = conItemsYaLeidos(pendiente, lectura.itemsJson);
+  db.update(gastosEntrantes)
+    .set({ itemsJson, aviso })
+    .where(eq(gastosEntrantes.id, pendiente.id))
+    .run();
+  if (imagen && !pendiente.imagenRuta) await guardarImagenEntrante(pendiente.id, imagen);
+  return {
+    ok: false,
+    motivo: "en-bandeja",
+    mensaje:
+      "Esa compra ya está en la bandeja de entrada, con la misma fecha y el mismo total.",
+  };
 }
 
 /**
@@ -409,20 +532,67 @@ async function guardarSiNoHayNadaQueRevisar(
   };
 }
 
-/**
- * Recibe la foto de un comprobante y la lee. Si no deja nada por decidir y el
- * guardado automático está activo, se guarda como gasto; si no, queda en la
- * bandeja hasta que el usuario lo revise. Si el guardado automático falla por
- * lo que sea, el comprobante no se pierde: cae a la bandeja como cualquier otro.
- */
+/** Recibe la foto de un comprobante: la lee y decide adónde va (ver `recibir`). */
 export async function recibirImagen(
   imagen: Buffer,
   canal: CanalEntrante,
   mensajeWhatsappId: string | null = null
 ): Promise<ResultadoRecepcion> {
+  return recibir(
+    (fallas) => leerImagen(imagen, fallas),
+    imagen,
+    canal,
+    mensajeWhatsappId
+  );
+}
+
+/**
+ * Recibe el link de DGI de un comprobante, tal como lo dio la cámara del
+ * celular. Cuenta como un QR y no como el link que la IA lee de una foto: es
+ * el contenido exacto del código, así que puede guardarse solo. Uno incompleto
+ * no entra a la bandeja: volver a leerlo daría siempre lo mismo.
+ */
+export async function recibirLink(
+  link: string,
+  canal: CanalEntrante,
+  mensajeWhatsappId: string | null = null
+): Promise<ResultadoRecepcion> {
+  try {
+    parsearQR(link);
+  } catch {
+    return {
+      ok: false,
+      motivo: "link-incompleto",
+      mensaje:
+        "El link de DGI está incompleto: copialo entero desde la cámara y mandámelo de nuevo.",
+    };
+  }
+  return recibir(
+    (fallas) => leerDesdeQR(link, "qr", fallas),
+    null,
+    canal,
+    mensajeWhatsappId
+  );
+}
+
+/**
+ * Lee un comprobante recibido y decide adónde va. Si no deja nada por decidir y el
+ * guardado automático está activo, se guarda como gasto; si no, queda en la
+ * bandeja hasta que el usuario lo revise. Si el guardado automático falla por
+ * lo que sea, el comprobante no se pierde: cae a la bandeja como cualquier otro.
+ *
+ * Si la misma compra ya esperaba leída con IA, el comprobante validado ocupa su
+ * lugar: conserva la foto, y los ítems si el proveedor no los trajo.
+ */
+async function recibir(
+  leer: (fallas: FallaRecepcion[]) => Promise<Lectura>,
+  imagen: Buffer | null,
+  canal: CanalEntrante,
+  mensajeWhatsappId: string | null
+): Promise<ResultadoRecepcion> {
   const fallas: FallaRecepcion[] = [];
   try {
-    return await recibirLeyendo(imagen, canal, fallas);
+    return await guardarODejarEnBandeja(await leer(fallas), imagen, canal, fallas);
   } catch (e) {
     fallas.push({
       paso: "Recepción",
@@ -434,17 +604,23 @@ export async function recibirImagen(
   }
 }
 
-async function recibirLeyendo(
-  imagen: Buffer,
+async function guardarODejarEnBandeja(
+  leida: Lectura,
+  imagen: Buffer | null,
   canal: CanalEntrante,
   fallas: FallaRecepcion[]
 ): Promise<ResultadoRecepcion> {
-  const lectura = await leerImagen(imagen, fallas);
-
-  const repetido = await comprobanteRepetido(lectura);
+  const repetido = await comprobanteRepetido(leida);
   if (repetido) return repetido;
 
-  let pendientePor: string | null = null;
+  const { pendiente, aviso: avisoParecida } = await buscarCompraParecida(leida);
+  if (pendiente && !leida.claveComprobante) {
+    return sumarAPendiente(pendiente, leida, imagen);
+  }
+  const completa = pendiente ? conItemsYaLeidos(leida, pendiente.itemsJson) : leida;
+  const lectura = { ...completa, aviso: unirAvisos(avisoParecida, completa.aviso) };
+
+  let pendientePor: string | null = avisoParecida;
   if (
     lectura.estado === "pendiente" &&
     (await leerAjustesBandeja()).guardadoAutomatico
@@ -457,28 +633,36 @@ async function recibirLeyendo(
       }
     );
     if (intento.guardado) {
+      if (pendiente) await borrarEntrante(pendiente.id);
       return {
         ok: true,
         destino: "gasto",
         gastoId: intento.gastoId,
         comercio: intento.comercio,
         total: intento.total,
+        resolvioPendiente: pendiente !== null,
       };
     }
-    pendientePor = intento.motivo;
+    pendientePor ??= intento.motivo;
   }
 
-  const fila = db
-    .insert(gastosEntrantes)
-    .values({ ...lectura, canal, recibidoEn: new Date().toISOString() })
-    .returning({ id: gastosEntrantes.id })
-    .get();
-  await guardarImagenEntrante(fila.id, imagen);
+  let id: number;
+  if (pendiente) {
+    id = pendiente.id;
+    db.update(gastosEntrantes).set(lectura).where(eq(gastosEntrantes.id, id)).run();
+  } else {
+    id = db
+      .insert(gastosEntrantes)
+      .values({ ...lectura, canal, recibidoEn: new Date().toISOString() })
+      .returning({ id: gastosEntrantes.id })
+      .get().id;
+  }
+  if (imagen) await guardarImagenEntrante(id, imagen);
 
   return {
     ok: true,
     destino: "bandeja",
-    id: fila.id,
+    id,
     estado: lectura.estado,
     error: lectura.error,
     pendientePor,
@@ -488,7 +672,8 @@ async function recibirLeyendo(
 /**
  * Vuelve a leer un entrante: desde su QR si ya lo tenía (alcanza con repetir la
  * consulta, por ejemplo después de mapear el proveedor del comercio) o desde la
- * foto guardada si nunca se llegó a leer.
+ * foto guardada si nunca se llegó a leer. Si el proveedor sigue sin traer los
+ * ítems, quedan los que ya se habían leído de la foto con IA.
  */
 export async function reprocesarEntrante(
   id: number
@@ -514,6 +699,9 @@ export async function reprocesarEntrante(
         fallas
       );
       if (imagen) lectura = await completarItemsConIA(lectura, imagen, fallas);
+      if (entrante.aviso?.includes(AVISO_ITEMS_CON_IA)) {
+        lectura = conItemsYaLeidos(lectura, entrante.itemsJson);
+      }
     } else if (entrante.imagenRuta) {
       if (!imagen) return { ok: false, error: "No se encontró la foto guardada." };
       lectura = await leerImagen(imagen, fallas);
@@ -526,6 +714,15 @@ export async function reprocesarEntrante(
 
   const repetido = await comprobanteRepetido(lectura, id);
   if (repetido) return { ok: false, error: repetido.mensaje };
+
+  const parecida = await buscarCompraParecida(lectura, id);
+  lectura.aviso = unirAvisos(
+    parecida.aviso,
+    parecida.pendiente
+      ? "Esta misma compra está en otro comprobante de la bandeja: descartá uno de los dos."
+      : null,
+    lectura.aviso
+  );
 
   db.update(gastosEntrantes).set(lectura).where(eq(gastosEntrantes.id, id)).run();
   return lectura.estado === "pendiente"

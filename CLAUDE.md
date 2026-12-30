@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A personal, single-user expense tracker for use in Uruguay, built to surface "gastos hormiga" (small, impulsive purchases) and support a savings-focused budget — not a general-purpose or multi-tenant product. 100% local, no login/auth: the Tailscale tailnet is the access boundary. Everything runs in one Next.js process — no separate backend.
+A personal, single-user expense tracker for use in Uruguay, built to surface "gastos hormiga" (small, impulsive purchases) and help decide where to save (no budgets or limits per category, on purpose: see README) — not a general-purpose or multi-tenant product. 100% local, no login/auth: the Tailscale tailnet is the access boundary. Everything runs in one Next.js process — no separate backend.
 
 ## Commands
 
@@ -35,9 +35,9 @@ Verification for a change is: `npm test`, `npm run lint`, `npx tsc --noEmit`, an
 Next.js 16 App Router + React 19 + TypeScript; Drizzle ORM over SQLite (`better-sqlite3`, `src/db/index.ts`); shadcn/ui copied into `src/components/ui/` (edit directly); icons from `lucide-react`. What may import what:
 
 - `src/db/`: schema (`src/db/schema/`) + `tipos.ts`, the shared domain types (type-only, so client components can import them). Don't redeclare `typeof x.$inferSelect` elsewhere.
-- `src/lib/*.ts`: pure — parsers, rules, arithmetic; testable without a DB. `respaldo.mjs` is one too, in plain JS because `scripts/respaldo.mjs` imports it without a build.
+- `src/lib/*.ts`: pure — parsers, rules, arithmetic; testable without a DB. Except `bcu.ts`, `limitador-ia.ts` and `ia-cliente.ts`, which touch the DB, the config or the network. `respaldo.mjs` is one too, in plain JS because `scripts/respaldo.mjs` imports it without a build.
 - `src/lib/*-server.ts` (plus `entrantes-recepcion.ts`, `imagen-servidor.ts`, `revalidacion.ts`, and `lib/cfe/` with its `pedir-server.ts`): domain code that touches the DB, the network or the disk; each starts with `import "server-only"`.
-- `src/app/actions/*.ts`: thin — `accion(...)`, validate the input, call the domain, revalidate. **Everything a `"use server"` file exports is a browser-callable endpoint**: export only what a component, page, layout or route calls. Shared operations are same-named wrappers over `import * as dominio from "@/lib/…-server"`. The domain never revalidates.
+- `src/app/actions/*.ts`: thin — `accion(...)`, validate the input, call the domain, revalidate. **Everything a `"use server"` file exports is a browser-callable endpoint**: export only what a component, page, layout or route calls. Shared operations are same-named wrappers over a namespace import of the domain module (`import * as … from "@/lib/…-server"`). The domain never revalidates.
 - `src/components/`: UI; calls actions only (`import type` from `lib/*-server.ts` is fine).
 - `lib/` never imports from `app/` or `components/`.
 
@@ -77,7 +77,7 @@ Each design decision is written once, in one of these:
 | [qr-cfe.md](docs/qr-cfe.md) | QR + DGI, each CFE processor, currency, tickets without QR |
 | [estado-cuenta.md](docs/estado-cuenta.md) | Card statement import, registry, installments, comercios and aliases |
 | [cuotas.md](docs/cuotas.md) | Purchases paid in installments |
-| [bandeja-whatsapp.md](docs/bandeja-whatsapp.md) | Bandeja de entrada, automatic save, WhatsApp webhook and relay, questions to the assistant by WhatsApp |
+| [bandeja-whatsapp.md](docs/bandeja-whatsapp.md) | Bandeja de entrada, automatic save, the same purchase received twice, WhatsApp webhook and relay (photos and QR links), questions to the assistant by WhatsApp |
 | [ia.md](docs/ia.md) | AI provider, fallbacks, rate limiter, chat assistant: its read-only tools, turn loop and log |
 | [tests.md](docs/tests.md) | What the suite covers and why |
 

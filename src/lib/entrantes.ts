@@ -1,7 +1,7 @@
 import type { ORIGENES_ERROR_RECEPCION } from "@/db/schema";
 import type { DatosQR } from "@/lib/cfe/qr";
-import { normalizarTextoComparable } from "@/lib/duplicados";
-import { aISO } from "@/lib/formato";
+import { nombresParecidos, normalizarTextoComparable } from "@/lib/duplicados";
+import { aISO, redondearCentavos } from "@/lib/formato";
 import { diasEntre } from "@/lib/fechas";
 
 /** Un ítem tal como vino del comprobante, antes de buscarlo en el catálogo. */
@@ -79,6 +79,70 @@ export function parsearItemsEntrante(json: string): ItemEntrante[] {
       },
     ];
   });
+}
+
+export type CompraRecibida = {
+  fecha: string | null;
+  total: number | null;
+  items: { nombre: string; precio: number }[];
+};
+
+function totalDeCompra(compra: CompraRecibida): number | null {
+  if (compra.total !== null) return compra.total;
+  return compra.items.length
+    ? redondearCentavos(compra.items.reduce((acc, i) => acc + i.precio, 0))
+    : null;
+}
+
+/**
+ * Si dos lecturas traen los mismos importes línea por línea y al menos un
+ * nombre en común. Los nombres no se exigen todos porque uno de los lados pudo
+ * leerlos con IA; con un solo ítem, ése tiene que coincidir.
+ */
+function mismosItems(a: CompraRecibida, b: CompraRecibida): boolean {
+  if (!a.items.length || a.items.length !== b.items.length) return false;
+  const importes = (c: CompraRecibida) =>
+    c.items
+      .map((i) => Math.round(i.precio * 100))
+      .sort((x, y) => x - y)
+      .join("|");
+  if (importes(a) !== importes(b)) return false;
+  const palabras = (nombre: string) =>
+    normalizarTextoComparable(nombre).split(" ").filter(Boolean);
+  return a.items.some((x) =>
+    b.items.some(
+      (y) =>
+        Math.round(x.precio * 100) === Math.round(y.precio * 100) &&
+        nombresParecidos(palabras(x.nombre), palabras(y.nombre))
+    )
+  );
+}
+
+/**
+ * Si dos comprobantes recibidos son la misma compra, cuando no se puede saber
+ * por su número (al menos uno se leyó de la foto con IA).
+ * - `"misma"`: misma fecha y total, y los mismos ítems; o a uno le falta el
+ *   detalle y el total es igual al centavo. Alcanza para dejar uno solo.
+ * - `"posible"`: misma fecha y total (±$1) con otros ítems, o todo igual y a
+ *   uno le falta la fecha. Sólo da para avisar.
+ * @returns null si no lo son. Una fecha mal leída los separa: el mismo importe
+ *   en otro día suele ser otra compra.
+ */
+export function compararCompras(
+  a: CompraRecibida,
+  b: CompraRecibida
+): "misma" | "posible" | null {
+  const totalA = totalDeCompra(a);
+  const totalB = totalDeCompra(b);
+  if (totalA === null || totalB === null) return null;
+  const diferencia = Math.abs(redondearCentavos(totalA - totalB));
+  if (!(diferencia <= 1)) return null;
+
+  const iguales = mismosItems(a, b);
+  if (a.fecha === null || b.fecha === null) return iguales ? "posible" : null;
+  if (a.fecha !== b.fecha) return null;
+  const faltaDetalle = !a.items.length || !b.items.length;
+  return iguales || (faltaDetalle && diferencia === 0) ? "misma" : "posible";
 }
 
 /**

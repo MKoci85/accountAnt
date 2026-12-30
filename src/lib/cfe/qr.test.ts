@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parsearQR,
   fechaISODesdeQR,
+  linkCfeEnTexto,
   montoDesdeQR,
   detalleCorrespondeAlQR,
 } from "@/lib/cfe/qr";
@@ -48,6 +49,35 @@ describe("parsearQR", () => {
     expect(() => parsearQR("212345670012,101,,1234,500.00,2026-09-03,ABC123")).toThrow(
       /formato esperado/
     );
+  });
+});
+
+describe("linkCfeEnTexto", () => {
+  const LINK = `https://www.efactura.dgi.gub.uy/consultaQR/cfe?${PAYLOAD}`;
+
+  it("encuentra el link solo o con texto alrededor", () => {
+    expect(linkCfeEnTexto(LINK)).toBe(LINK);
+    expect(linkCfeEnTexto(`Compra de hoy:\n${LINK}\ncargala, por favor`)).toBe(LINK);
+  });
+
+  it("acepta el link con las comas escapadas", () => {
+    const link = LINK.replaceAll(",", "%2C");
+    expect(parsearQR(linkCfeEnTexto(link)!)).toEqual(parsearQR(PAYLOAD));
+  });
+
+  it("une un link cortado en renglones", () => {
+    expect(linkCfeEnTexto(LINK.replace("1234,", "12\n34,"))).toBe(LINK);
+  });
+
+  it("devuelve también uno incompleto, que no es una pregunta para el asistente", () => {
+    const link = "https://www.efactura.dgi.gub.uy/consultaQR/cfe?212345670012,101";
+    expect(linkCfeEnTexto(link)).toBe(link);
+  });
+
+  it("una pregunta u otro link no son un comprobante", () => {
+    expect(linkCfeEnTexto("¿cuánto gasté en 2026, en enero, en café?")).toBeNull();
+    expect(linkCfeEnTexto("https://ejemplo.com/consultaQR/cfe?1,2,3,4,5,6,7")).toBeNull();
+    expect(linkCfeEnTexto("¿qué es www.dgi.gub.uy?")).toBeNull();
   });
 });
 

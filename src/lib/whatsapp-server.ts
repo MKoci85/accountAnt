@@ -10,7 +10,11 @@ import { and, desc, eq, isNull, like, or } from "drizzle-orm";
 import { db } from "@/db";
 import { mensajesWhatsapp } from "@/db/schema";
 import { borrarConfig, escribirConfig, leerConfig } from "@/lib/config-server";
-import { recibirImagen } from "@/lib/entrantes-recepcion";
+import {
+  recibirImagen,
+  recibirLink,
+  type ResultadoRecepcion,
+} from "@/lib/entrantes-recepcion";
 import { registrarFallas } from "@/lib/entrantes-server";
 import {
   MODOS_RESPUESTA,
@@ -199,7 +203,41 @@ export async function probarConexionWhatsapp(): Promise<string> {
 const REENVIAR_FOTO =
   "Se cortó la lectura de una foto que mandaste y ya no la puedo recuperar: mandámela de nuevo.";
 
+/** Pasa el resultado de recibir un comprobante a lo que se contesta. */
+async function desenlaceDeRecepcion(
+  recepcion: Promise<ResultadoRecepcion>,
+  que: "la foto" | "el link"
+): Promise<DesenlaceMensaje> {
+  try {
+    const r = await recepcion;
+    if (!r.ok) return { tipo: "problema", motivo: r.mensaje };
+    if (r.destino === "gasto") {
+      return {
+        tipo: "guardado",
+        comercio: r.comercio,
+        total: r.total,
+        resolvioPendiente: r.resolvioPendiente,
+      };
+    }
+    if (r.estado === "error") {
+      return {
+        tipo: "problema",
+        motivo: `No pude leer el comprobante: ${r.error ?? "sin detalle"} Quedó en la bandeja para reintentar.`,
+      };
+    }
+    return r.pendientePor
+      ? { tipo: "pendiente", motivo: r.pendientePor }
+      : { tipo: "en-bandeja" };
+  } catch (e) {
+    return {
+      tipo: "problema",
+      motivo: `No pude procesar ${que}: ${mensajeDe(e, "error desconocido")}`,
+    };
+  }
+}
+
 /**
+ * Un link de DGI se recibe como el QR que es; lo demás tiene que ser una foto.
  * En un reintento, que Meta ya no entregue el archivo es lo esperable: lo único
  * que sirve decir es que hay que mandar la foto otra vez.
  */
@@ -208,12 +246,18 @@ async function desenlaceDe(
   mensaje: MensajeEntrante,
   esReintento: boolean
 ): Promise<DesenlaceMensaje> {
+  if (mensaje.linkCfe) {
+    return desenlaceDeRecepcion(
+      recibirLink(mensaje.linkCfe, "whatsapp", mensaje.id),
+      "el link"
+    );
+  }
   if (!mensaje.mediaId) {
     return {
       tipo: "problema",
       motivo: config.consultas
-        ? "Sólo leo fotos de comprobantes y preguntas escritas: mandame la foto del ticket o escribime la pregunta."
-        : "Sólo leo fotos de comprobantes: mandame la foto del ticket.",
+        ? "Sólo leo comprobantes y preguntas escritas: mandame la foto del ticket, el link de su QR o escribime la pregunta."
+        : "Sólo leo comprobantes: mandame la foto del ticket o el link de su QR.",
     };
   }
 
@@ -239,33 +283,15 @@ async function desenlaceDe(
     };
   }
 
-  try {
-    const r = await recibirImagen(imagen, "whatsapp", mensaje.id);
-    if (!r.ok) return { tipo: "problema", motivo: r.mensaje };
-    if (r.destino === "gasto") {
-      return { tipo: "guardado", comercio: r.comercio, total: r.total };
-    }
-    if (r.estado === "error") {
-      return {
-        tipo: "problema",
-        motivo: `No pude leer el comprobante: ${r.error ?? "sin detalle"} Quedó en la bandeja para reintentar.`,
-      };
-    }
-    return r.pendientePor
-      ? { tipo: "pendiente", motivo: r.pendientePor }
-      : { tipo: "en-bandeja" };
-  } catch (e) {
-    return {
-      tipo: "problema",
-      motivo: `No pude procesar la foto: ${mensajeDe(e, "error desconocido")}`,
-    };
-  }
+  return desenlaceDeRecepcion(recibirImagen(imagen, "whatsapp", mensaje.id), "la foto");
 }
 
 function resumenDesenlace(d: DesenlaceMensaje): string {
   switch (d.tipo) {
     case "guardado":
-      return `Guardado solo: ${d.comercio}`;
+      return `Guardado solo: ${d.comercio}${
+        d.resolvioPendiente ? " (era la misma compra que esperaba en la bandeja)" : ""
+      }`;
     case "en-bandeja":
       return "En la bandeja";
     case "pendiente":
@@ -374,6 +400,7 @@ export function registrarMensaje(mensaje: MensajeEntrante): boolean {
       recibidoEn: new Date().toISOString(),
       remitente: mensaje.remitente,
       mediaId: mensaje.mediaId,
+      linkCfe: mensaje.linkCfe ?? null,
     })
     .onConflictDoNothing()
     .returning({ id: mensajesWhatsapp.id })
@@ -385,7 +412,8 @@ export function registrarMensaje(mensaje: MensajeEntrante): boolean {
  * Procesa un mensaje que ya pasó por `registrarMensaje`. De un número no
  * autorizado se deja registro y nada más: ni se baja la foto ni se contesta.
  * Un texto va al asistente si las consultas están prendidas; si no, recibe la
- * misma respuesta que cualquier mensaje que no es una foto.
+ * misma respuesta que cualquier mensaje que no es un comprobante. Uno con el
+ * link de DGI de un comprobante no es una pregunta: se lee como su QR.
  */
 export async function procesarMensajeRegistrado(
   mensaje: MensajeEntrante,
@@ -445,8 +473,9 @@ export function contarMensajesInterrumpidos(): number {
 /**
  * Retoma los mensajes que quedaron a medio procesar por un reinicio. Tomar uno
  * es un update condicionado al resultado que se leyó: si otro pedido lo tomó
- * entre medio, este no lo procesa de nuevo. Uno sin `mediaId` (no era una foto,
- * o es anterior a que se guardara el id del archivo) se cierra sin reintentar.
+ * entre medio, este no lo procesa de nuevo. Uno sin `mediaId` ni
+ * `linkCfe` (no era un comprobante, o es anterior a que se guardaran) se cierra
+ * sin reintentar.
  * @param incluirReintentados También los que ya se reintentaron y se volvieron
  *   a cortar. Sólo a pedido del usuario: solos se reintentan una única vez.
  * @returns Cuántos se retomaron.
@@ -478,16 +507,21 @@ export async function reintentarMensajesInterrumpidos({
     if (!tomado) continue;
     retomados++;
 
-    if (!fila.mediaId) {
+    if (!fila.mediaId && !fila.linkCfe) {
       db.update(mensajesWhatsapp)
-        .set({ resultado: "Interrumpido: no quedó una foto para reintentar" })
+        .set({ resultado: "Interrumpido: no quedó un comprobante para reintentar" })
         .where(eq(mensajesWhatsapp.id, fila.id))
         .run();
       continue;
     }
 
     await procesarMensajeRegistrado(
-      { id: fila.id, remitente: fila.remitente, mediaId: fila.mediaId },
+      {
+        id: fila.id,
+        remitente: fila.remitente,
+        mediaId: fila.mediaId,
+        ...(fila.linkCfe ? { linkCfe: fila.linkCfe } : {}),
+      },
       { esReintento: true }
     ).catch((e) => console.error("WhatsApp: no se pudo reintentar el mensaje", e));
   }
